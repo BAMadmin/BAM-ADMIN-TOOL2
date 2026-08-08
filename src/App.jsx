@@ -79,6 +79,23 @@ const planLabel = (key) => SEASON_PLANS.find((p) => p.key === key)?.label || "";
 const STANDARD_SIZES = ["XS Kids", "S Kids", "M Kids", "L Kids", "XL Kids", "S Adult", "M Adult", "L Adult", "XL Adult"];
 const SOCK_SIZES = ["S", "M", "L", "XL"];
 
+function squareCropResize(file, size = 400) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+      const canvas = document.createElement("canvas");
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      canvas.toBlob((blob) => { URL.revokeObjectURL(url); blob ? resolve(blob) : reject(new Error("Could not process image.")); }, "image/jpeg", 0.82);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not load image.")); };
+    img.src = url;
+  });
+}
 function downloadCSV(filename, rows) {
   const csv = rows.map((r) => r.map((cell) => {
     const s = String(cell ?? "");
@@ -133,6 +150,25 @@ const Style = () => (
     .bam-lowstock { color:var(--red); font-weight:700; }
   `}</style>
 );
+
+const AVATAR_COLORS = ["#154284", "#8D1A17", "#1C7293", "#7A3B8A", "#B7791F", "#3B7A5A"];
+function avatarColorFor(name) {
+  const sum = (name || "").split("").reduce((s, ch) => s + ch.charCodeAt(0), 0);
+  return AVATAR_COLORS[sum % AVATAR_COLORS.length];
+}
+function initialsFor(name) {
+  return (name || "").trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || "").join("");
+}
+function Avatar({ player, size = 32 }) {
+  if (player?.photo_url) {
+    return <img src={player.photo_url} alt="" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", flexShrink: 0, border: "1px solid var(--line)" }} />;
+  }
+  return (
+    <div style={{ width: size, height: size, borderRadius: "50%", background: avatarColorFor(player?.name), color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.38, fontWeight: 700, flexShrink: 0, fontFamily: "Inter,sans-serif" }}>
+      {initialsFor(player?.name) || "?"}
+    </div>
+  );
+}
 
 function Modal({ title, onClose, children, wide, size }) {
   const width = size === "xl" ? "92vw" : wide ? 680 : 460;
@@ -330,6 +366,20 @@ function ClubApp({ user }) {
     await fetchCore();
   };
   const deletePlayer = async (id) => { await supabase.from("players").delete().eq("id", id); await fetchCore(); };
+  const uploadPlayerPhoto = async (playerId, file) => {
+    try {
+      const blob = await squareCropResize(file, 400);
+      const path = `${playerId}.jpg`;
+      const { error: upErr } = await supabase.storage.from("player-photos").upload(path, blob, { upsert: true, contentType: "image/jpeg" });
+      if (upErr) { alert(upErr.message); return; }
+      const { data } = supabase.storage.from("player-photos").getPublicUrl(path);
+      const photoUrl = data.publicUrl + "?t=" + Date.now();
+      await supabase.from("players").update({ photo_url: photoUrl }).eq("id", playerId);
+      await fetchCore();
+    } catch (e) {
+      alert(e.message || "Could not upload photo.");
+    }
+  };
 
   /* ---- packages ---- */
   const upsertPackage = async (pkg) => {
@@ -562,7 +612,7 @@ function ClubApp({ user }) {
         {tab === "revenue" && <RevenueTab players={players} />}
       </div>
 
-      {playerModal && <PlayerModal player={playerModal} parents={parents} onClose={() => setPlayerModal(null)} onSave={async (p) => { await upsertPlayer(p); setPlayerModal(null); }} onNewParent={() => setParentModal({})} />}
+      {playerModal && <PlayerModal player={playerModal} parents={parents} onClose={() => setPlayerModal(null)} onSave={async (p) => { await upsertPlayer(p); setPlayerModal(null); }} onNewParent={() => setParentModal({})} onUploadPhoto={uploadPlayerPhoto} />}
       {parentModal && <ParentModal parent={parentModal} onClose={() => setParentModal(null)} onSave={async (p) => { await upsertParent(p); setParentModal(null); }} />}
       {enrollModal && <EnrollModal player={playerById(enrollModal)} packages={packages} merch={merch} onClose={() => setEnrollModal(null)} onSave={async (pkgId, start, kit, options) => { await enrollPlayer(enrollModal, pkgId, start, kit, options); setEnrollModal(null); }} />}
       {packageModal && <PackageModal pkg={packageModal} onClose={() => setPackageModal(null)} onSave={async (p) => { await upsertPackage(p); setPackageModal(null); }} />}
@@ -779,7 +829,7 @@ function PlayersTab({ players, enrollments, packages, parentById, search, setSea
               return (
                 <React.Fragment key={p.id}>
                   <tr style={{ cursor: "pointer" }} onClick={() => setExpanded(isOpen ? null : p.id)}>
-                    <td style={{ fontWeight: 600 }}>{p.name}</td>
+                    <td style={{ fontWeight: 600 }}><div style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar player={p} size={28} />{p.name}</div></td>
                     <td style={{ color: "var(--muted)" }}>{p.nickname || "—"}</td>
                     <td>{fmtDate(p.birth_date)}</td>
                     <td>{age(p.birth_date)}</td>
@@ -823,6 +873,9 @@ function PlayerDetail({ player, enrollments, packages, onPayTerm, profileName })
 
   return (
     <div style={{ padding: "12px 16px 18px", display: "flex", gap: 24, flexWrap: "wrap" }}>
+      <div style={{ flex: "0 0 auto" }}>
+        <Avatar player={player} size={80} />
+      </div>
       <div style={{ flex: 1, minWidth: 260 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase" }}>Package history</div>
         {hist.length === 0 && <div style={{ fontSize: 13, color: "#9494AA" }}>No enrollments yet.</div>}
@@ -1228,10 +1281,22 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
     ...activePrograms.map((prog, i) => ({ key: `program:${prog.id}`, label: prog.name, group: "Special Programs", color: programColor(i).fg })),
   ];
 
+  const [sortKey, setSortKey] = useState("name");
+  const [sortDir, setSortDir] = useState("asc");
+  const clickSort = (key) => { if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc")); else { setSortKey(key); setSortDir("asc"); } };
+  const sortArrow = (key) => (sortKey === key ? (sortDir === "asc" ? " ▲" : " ▼") : "");
   const isMatch = (p) => search.trim() && (p.name.toLowerCase().includes(search.trim().toLowerCase()) || (p.nickname || "").toLowerCase().includes(search.trim().toLowerCase()));
+  const sortedPlayers = [...players].sort((a, b) => {
+    let av, bv;
+    if (sortKey === "birthDate") { av = a.birth_date || ""; bv = b.birth_date || ""; }
+    else { av = a.name.toLowerCase(); bv = b.name.toLowerCase(); }
+    if (av < bv) return sortDir === "asc" ? -1 : 1;
+    if (av > bv) return sortDir === "asc" ? 1 : -1;
+    return 0;
+  });
   useEffect(() => {
     if (!search.trim()) return;
-    const firstMatch = players.find(isMatch);
+    const firstMatch = sortedPlayers.find(isMatch);
     if (firstMatch && rowRefs.current[firstMatch.id]) {
       rowRefs.current[firstMatch.id].scrollIntoView({ behavior: "smooth", block: "center" });
     }
@@ -1249,22 +1314,28 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
         </div>
       </div>
       <div style={{ overflowX: "auto" }} className="bam-scroll">
-        <div style={{ minWidth: 260 + columns.length * 150 }}>
-          <div style={{ display: "flex", gap: 10, padding: "0 4px 8px", fontSize: 11, fontWeight: 700, color: "var(--muted)", textTransform: "uppercase" }}>
-            <div style={{ flex: 1, minWidth: 200 }}>Player</div>
-            {columns.map((col) => <div key={col.key} style={{ width: 150, textAlign: "center" }}>{col.label}</div>)}
+        <div style={{ minWidth: 32 + 140 + 100 + 110 + columns.length * 150 + 40 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 4px 8px", fontSize: 11, fontWeight: 700, color: "var(--muted)", textTransform: "uppercase" }}>
+            <div style={{ width: 32, flexShrink: 0 }}></div>
+            <div style={{ flex: 1, minWidth: 140, cursor: "pointer" }} onClick={() => clickSort("name")}>Player{sortArrow("name")}</div>
+            <div style={{ width: 100, flexShrink: 0 }}>Nickname</div>
+            <div style={{ width: 110, flexShrink: 0, cursor: "pointer" }} onClick={() => clickSort("birthDate")}>Birthday{sortArrow("birthDate")}</div>
+            {columns.map((col) => <div key={col.key} style={{ width: 150, textAlign: "center", flexShrink: 0 }}>{col.label}</div>)}
           </div>
           {loadingDay ? <p style={{ color: "#9494AA" }}>Loading…</p> : (
             <div style={{ maxHeight: "62vh", overflowY: "auto" }} className="bam-scroll">
-              {players.map((p) => {
+              {sortedPlayers.map((p) => {
                 const enr = nonCampActiveEnrollmentFor(enrollments, packages, p.id, date);
                 const matched = isMatch(p);
                 return (
                   <div key={p.id} ref={(el) => { rowRefs.current[p.id] = el; }} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--line)", background: matched ? "#FFF6DC" : "transparent", borderRadius: matched ? 6 : 0, transition: "background .2s ease" }}>
-                    <div style={{ flex: 1, minWidth: 200 }}>
-                      <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}{p.nickname ? <span style={{ color: "var(--muted)", fontWeight: 400 }}> "{p.nickname}"</span> : ""}</div>
+                    <div style={{ width: 32, flexShrink: 0 }}><Avatar player={p} size={32} /></div>
+                    <div style={{ flex: 1, minWidth: 140 }}>
+                      <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
                       <div style={{ fontSize: 12, color: enr ? "var(--muted)" : "var(--red)" }}>{enr ? `${enr.package_name} · ${enr.credits !== null ? enr.credits_remaining + " credits left" : "unlimited"}` : "No active package"}</div>
                     </div>
+                    <div style={{ width: 100, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{p.nickname || "—"}</div>
+                    <div style={{ width: 110, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{fmtDate(p.birth_date)}</div>
                     {columns.map((col) => {
                       const isCampCol = col.key.startsWith("camp:");
                       const isProgramCol = col.key.startsWith("program:");
@@ -1293,7 +1364,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                   </div>
                 );
               })}
-              {players.length === 0 && <p style={{ color: "#9494AA", fontSize: 13 }}>Add players first.</p>}
+              {sortedPlayers.length === 0 && <p style={{ color: "#9494AA", fontSize: 13 }}>Add players first.</p>}
             </div>
           )}
         </div>
@@ -2131,14 +2202,37 @@ function RevenueTab({ players }) {
 }
 
 /* --------------------------------- Modals: forms --------------------------------- */
-function PlayerModal({ player, parents, onClose, onSave, onNewParent }) {
+function PlayerModal({ player, parents, onClose, onSave, onNewParent, onUploadPhoto }) {
   const [name, setName] = useState(player.name || "");
   const [nickname, setNickname] = useState(player.nickname || "");
   const [birthDate, setBirthDate] = useState(player.birth_date || "");
   const [parentId, setParentId] = useState(player.parent_id || "");
+  const [uploading, setUploading] = useState(false);
   const submit = () => { if (!name || !birthDate || !parentId) { alert("Name, birth date, and parent are all required."); return; } onSave({ id: player.id, name, nickname: nickname.trim(), birthDate, parentId }); };
+  const handlePhoto = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploading(true);
+    await onUploadPhoto(player.id, file);
+    setUploading(false);
+  };
   return (
     <Modal title={player.id ? "Edit Player" : "Add Player"} onClose={onClose}>
+      {player.id ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 16 }}>
+          <Avatar player={player} size={64} />
+          <div>
+            <label className="bam-label" style={{ marginBottom: 6 }}>Photo</label>
+            <label className="bam-btn bam-btn-ghost" style={{ cursor: "pointer", display: "inline-flex" }}>
+              {uploading ? "Uploading…" : "Choose photo…"}
+              <input type="file" accept="image/*" onChange={handlePhoto} disabled={uploading} style={{ display: "none" }} />
+            </label>
+            <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 6, marginBottom: 0 }}>Automatically cropped to a square.</p>
+          </div>
+        </div>
+      ) : (
+        <p style={{ fontSize: 12, color: "var(--muted)", marginBottom: 16 }}>Save the player first, then reopen Edit to add a photo.</p>
+      )}
       <div style={{ display: "flex", gap: 10 }}>
         <div style={{ flex: 2 }}><label className="bam-label">Player's Name</label><input className="bam-input" style={{ marginBottom: 12 }} value={name} onChange={(e) => setName(e.target.value)} /></div>
         <div style={{ flex: 1 }}><label className="bam-label">Nickname</label><input className="bam-input" style={{ marginBottom: 12 }} placeholder="Optional" value={nickname} onChange={(e) => setNickname(e.target.value)} /></div>
