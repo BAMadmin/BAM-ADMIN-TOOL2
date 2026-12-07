@@ -136,7 +136,7 @@ function downloadCSV(filename, rows) {
 }
 
 /* --------------------------------- Styling -------------------------------- */
-const APP_VERSION = "4.1.0";
+const APP_VERSION = "4.2.0";
 const APP_DATE = "7 Dec 2026";
 const FONT_STACK = "'FC Barcelona','Segoe UI',system-ui,-apple-system,Arial,sans-serif";
 
@@ -203,7 +203,7 @@ const Style = () => (
     .bam-who .dot { width:28px; height:28px; border-radius:50%; background:rgba(255,255,255,.14); display:grid; place-items:center; font-weight:500; font-size:13px; flex:none; }
     .bam-who .txt { min-width:0; }
     .bam-who .txt b { display:block; font-weight:500; font-size:13px; color:#fff; overflow:hidden; text-overflow:ellipsis; }
-    .bam-who .txt button { background:none; border:0; padding:0; color:#AEBBE0; font-size:11.5px; cursor:pointer; text-align:left; }
+    .bam-who .txt button { display:block; background:none; border:0; padding:0; color:#AEBBE0; font-size:11.5px; cursor:pointer; text-align:left; }
     .bam-who .txt button:hover { color:#fff; text-decoration:underline; }
     .bam-ver { font-size:10.5px; color:#8E9BC4; padding:0 10px; white-space:nowrap; }
     .bam-root.collapsed .bam-side { width:var(--rail-w); }
@@ -308,8 +308,31 @@ function AuthScreen() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (/error_code=otp_expired|error=access_denied/.test(window.location.hash || "")) {
+      setError("That reset link has expired or was already used. Click Forgot password? to get a new one.");
+      setMode("signin");
+      try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {}
+    }
+  }, []);
+
+  const sendReset = async () => {
+    setError(""); setNotice("");
+    if (!email.trim()) { setError("Enter your email address."); return; }
+    setBusy(true);
+    try {
+      const { error: rErr } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin });
+      if (rErr) throw rErr;
+      setNotice("If that email has an account, a reset link is on its way. Check your inbox and spam folder, then click the link.");
+    } catch (err) {
+      setError(err.message || "Could not send the reset email.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const submit = async () => {
+    if (mode === "forgot") { await sendReset(); return; }
     setError(""); setNotice("");
     if (!email.trim() || !password) { setError("Enter an email and password."); return; }
     if (mode === "signup" && !username.trim()) { setError("Enter a username."); return; }
@@ -346,10 +369,14 @@ function AuthScreen() {
           <img src="/logos/bam-crest.png" alt="" style={{ height: 34 }} />
           <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".16em", color: "var(--navy)" }}>BAM ADMIN TOOL</span>
         </div>
-        <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+        {mode === "forgot" && (
+          <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 6 }}>Reset your password</div>
+        )}
+        {mode === "forgot" && <p style={{ color: "var(--muted)", fontSize: 12.5, marginTop: 0, marginBottom: 14 }}>Enter the email you sign in with. We will send you a link to choose a new password.</p>}
+        {mode !== "forgot" && <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
           <button type="button" className="bam-btn" style={{ flex: 1, justifyContent: "center", background: mode === "signin" ? "var(--navy)" : "#fff", color: mode === "signin" ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }} onClick={() => { setMode("signin"); setError(""); }}>Sign In</button>
           <button type="button" className="bam-btn" style={{ flex: 1, justifyContent: "center", background: mode === "signup" ? "var(--navy)" : "#fff", color: mode === "signup" ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }} onClick={() => { setMode("signup"); setError(""); }}>Sign Up</button>
-        </div>
+        </div>}
         {mode === "signup" && (
           <>
             <label className="bam-label">Username</label>
@@ -358,20 +385,79 @@ function AuthScreen() {
         )}
         <label className="bam-label">Email</label>
         <input type="email" className="bam-input" style={{ marginBottom: 12 }} value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={onKeyDown} autoFocus />
+        {mode !== "forgot" && <>
         <label className="bam-label">Password</label>
-        <input type="password" className="bam-input" style={{ marginBottom: 14 }} value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={onKeyDown} minLength={6} />
+        <input type="password" className="bam-input" style={{ marginBottom: 6 }} value={password} onChange={(e) => setPassword(e.target.value)} onKeyDown={onKeyDown} minLength={6} />
+        </>}
+        {mode === "signin" && (
+          <div style={{ marginBottom: 14 }}>
+            <button type="button" onClick={() => { setMode("forgot"); setError(""); setNotice(""); }} style={{ background: "none", border: 0, padding: 0, color: "var(--blue)", fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" }}>Forgot password?</button>
+          </div>
+        )}
+        {mode === "signup" && <div style={{ marginBottom: 8 }} />}
         {error && <div style={{ color: "var(--red)", fontSize: 13, marginBottom: 12 }}>{error}</div>}
         {notice && <div style={{ color: "var(--blue)", fontSize: 13, marginBottom: 12 }}>{notice}</div>}
         <button type="button" className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={submit}>
-          {busy ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
+          {busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "forgot" ? "Send reset link" : "Sign in"}
         </button>
+        {mode === "forgot" && (
+          <div style={{ marginTop: 12, textAlign: "center" }}>
+            <button type="button" onClick={() => { setMode("signin"); setError(""); setNotice(""); }} style={{ background: "none", border: 0, padding: 0, color: "var(--blue)", fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" }}>Back to sign in</button>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 /* ==================================================================== */
+function SetPasswordScreen({ title, intro, onDone, onCancel, asModal }) {
+  const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setError("");
+    if (pw.length < 6) { setError("Use at least 6 characters."); return; }
+    if (pw !== pw2) { setError("The two passwords do not match."); return; }
+    setBusy(true);
+    const { error: uErr } = await supabase.auth.updateUser({ password: pw });
+    setBusy(false);
+    if (uErr) { setError(uErr.message); return; }
+    onDone();
+  };
+  const body = (
+    <>
+      {intro && <p style={{ color: "var(--muted)", fontSize: 12.5, marginTop: 0, marginBottom: 14 }}>{intro}</p>}
+      <label className="bam-label">New password</label>
+      <input type="password" className="bam-input" style={{ marginBottom: 12 }} value={pw} onChange={(e) => setPw(e.target.value)} autoFocus />
+      <label className="bam-label">Type it again</label>
+      <input type="password" className="bam-input" style={{ marginBottom: 14 }} value={pw2} onChange={(e) => setPw2(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") save(); }} />
+      {error && <div style={{ color: "var(--red)", fontSize: 13, marginBottom: 12 }}>{error}</div>}
+      <div style={{ display: "flex", gap: 8 }}>
+        {onCancel && <button type="button" className="bam-btn bam-btn-ghost" onClick={onCancel}>Cancel</button>}
+        <button type="button" className="bam-btn bam-btn-primary" style={{ flex: 1, justifyContent: "center" }} disabled={busy} onClick={save}>{busy ? "Please wait…" : "Save new password"}</button>
+      </div>
+    </>
+  );
+  if (asModal) return <Modal title={title} onClose={onCancel}>{body}</Modal>;
+  return (
+    <div className="bam-root" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: "100vh" }}>
+      <Style />
+      <div className="bam-card" style={{ width: 340, padding: 26 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 18 }}>
+          <img src="/logos/bam-crest.png" alt="" style={{ height: 34 }} />
+          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".16em", color: "var(--navy)" }}>BAM ADMIN TOOL</span>
+        </div>
+        <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 6 }}>{title}</div>
+        {body}
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
+  const [recovery, setRecovery] = useState(false);
   const [session, setSession] = useState(undefined);
   const [connError, setConnError] = useState(null);
 
@@ -379,7 +465,7 @@ export default function App() {
     supabase.auth.getSession()
       .then(({ data }) => setSession(data.session))
       .catch((err) => setConnError(err.message || "Could not connect to Supabase."));
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data: sub } = supabase.auth.onAuthStateChange((event, s) => { if (event === "PASSWORD_RECOVERY") setRecovery(true); setSession(s); });
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -400,12 +486,14 @@ export default function App() {
   }
   if (session === undefined) return <div className="bam-root" style={{ minHeight: "100vh" }}><Style /></div>;
   if (!session) return <AuthScreen />;
+  if (recovery) return <SetPasswordScreen title="Choose a new password" intro="You followed a reset link. Choose a new password to finish." onDone={() => { try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {} setRecovery(false); }} />;
   return <ClubApp user={session.user} />;
 }
 
 /* ==================================================================== */
 function ClubApp({ user }) {
   const [tab, setTab] = useState("dashboard");
+  const [pwModal, setPwModal] = useState(false);
   const [wantCollapsed, setWantCollapsed] = useState(() => { try { return localStorage.getItem("bam_side_collapsed") === "1"; } catch (e) { return false; } });
   const [narrow, setNarrow] = useState(() => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width:1000px)").matches : false));
   useEffect(() => {
@@ -767,6 +855,7 @@ function ClubApp({ user }) {
             <div className="dot">{(myProfile?.username || user.email || "?").slice(0, 1).toUpperCase()}</div>
             <div className="txt">
               <b>{myProfile?.username || user.email}</b>
+              <button onClick={() => setPwModal(true)}>Change password</button>
               <button onClick={() => supabase.auth.signOut()}>Sign out</button>
             </div>
           </div>
@@ -797,6 +886,7 @@ function ClubApp({ user }) {
         {tab === "help" && <HelpTab />}
       </div>
 
+      {pwModal && <SetPasswordScreen asModal title="Change password" intro="Choose a new password for your own account." onCancel={() => setPwModal(false)} onDone={() => { setPwModal(false); alert("Your password has been changed."); }} />}
       {playerModal && <PlayerModal player={playerModal} parents={parents} onClose={() => setPlayerModal(null)} onSave={async (p) => { await upsertPlayer(p); setPlayerModal(null); }} onNewParent={() => setParentModal({})} onUploadPhoto={uploadPlayerPhoto} />}
       {parentModal && <ParentModal parent={parentModal} onClose={() => setParentModal(null)} onSave={async (p) => { await upsertParent(p); setParentModal(null); }} />}
       {enrollModal && <EnrollModal player={playerById(enrollModal)} packages={packages} merch={merch} onClose={() => setEnrollModal(null)} onSave={async (pkgId, start, kit, options) => { await enrollPlayer(enrollModal, pkgId, start, kit, options); setEnrollModal(null); }} />}

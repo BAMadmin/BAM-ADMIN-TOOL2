@@ -79,6 +79,29 @@ export const HELP_SECTIONS = [
     "t": "step",
     "n": "4.",
     "x": "Use Sign out (bottom of the sidebar) when you're done, especially on a shared computer."
+   },
+   {
+    "t": "sub",
+    "x": "Forgot your password?"
+   },
+   {
+    "t": "step",
+    "n": "1.",
+    "x": "On the sign in screen, click Forgot password?, type your email, and click Send reset link."
+   },
+   {
+    "t": "step",
+    "n": "2.",
+    "x": "Open the email (check spam too) and click the link. It opens the app and asks you to choose a new password."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "Type the new password twice and click Save new password. You are signed in right away."
+   },
+   {
+    "t": "p",
+    "x": "A reset link can be used once and expires after a while. If it says the link has expired, ask for a new one. To change your password while signed in, click Change password at the bottom of the sidebar."
    }
   ]
  },
