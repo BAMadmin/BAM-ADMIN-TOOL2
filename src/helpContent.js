@@ -87,7 +87,11 @@ export const HELP_SECTIONS = [
   "blocks": [
    {
     "t": "p",
-    "x": "The Dashboard is your at-a-glance summary when you open the app: how many players are active, what revenue looks like today and this month, and three watch-lists worth checking daily, packages expiring or running low, payments coming due, and merchandise running low."
+    "x": "The Dashboard is your at-a-glance summary when you open the app: how many players are active, what revenue looks like today and this month, and the watch-lists worth checking daily: players enrolled by package type (Performance, Unlimited, Flexible), packages to follow up this month, payments coming due, and merchandise running low. Below them is a weekly attendance grid per location. The week runs Monday to Sunday, so it starts fresh every Monday."
+   },
+   {
+    "t": "p",
+    "x": "The legend at the bottom explains the credit stripes, status chips and attendance colors. The small version line at the bottom of the left menu shows which release of the app you are on."
    }
   ]
  },
@@ -115,7 +119,7 @@ export const HELP_SECTIONS = [
    {
     "t": "step",
     "n": "3.",
-    "x": "Click the card icon to enroll that player in a package."
+    "x": "Click the card icon to enroll that player in a package. Hover over any icon in the app to see its name."
    },
    {
     "t": "step",
@@ -466,6 +470,15 @@ export const HELP_SECTIONS = [
     "t": "step",
     "n": "2.",
     "x": "Click the pencil icon on any size to edit its name, size, price, or stock directly."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "To add a photo, click Add photo in the item header and pick an image from your computer or phone. One photo covers every size of that item. Use Change photo to replace it, or the bin icon to remove it."
+   },
+   {
+    "t": "p",
+    "x": "The photo also appears in Inventory beside the sizes, and in Daily Sales when you pick the item."
    }
   ]
  },
@@ -521,7 +534,7 @@ export const HELP_SECTIONS = [
    {
     "t": "step",
     "n": "3.",
-    "x": "Enter a discount as a percentage, the peso amount shown automatically."
+    "x": "Enter a discount. Use the ₱ and % switch beside the box to choose a peso amount or a percentage. The other value is shown automatically."
    },
    {
     "t": "step",
@@ -790,7 +803,7 @@ export const HELP_GLOSSARY = [
  },
  {
   "term": "Discount",
-  "def": "A peso amount taken off a payment. Daily Sales also shows the equivalent percentage.",
+  "def": "An amount taken off a payment. You can enter it as a peso amount or as a percentage, using the switch next to the box. The app always records the peso amount.",
   "in": [
    "Enrolling a Player",
    "Daily Sales",

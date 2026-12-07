@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, UserCircle2, CalendarDays, PackageSearch,
   Plus, X, Search, Pencil, Trash2, ChevronLeft, ChevronRight,
   CheckCircle2, Circle, AlertTriangle, CreditCard, Clock, ShieldCheck,
-  ShoppingBag, Boxes, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle
+  ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 import { HELP_SECTIONS, HELP_GLOSSARY, HELP_KEYWORDS } from "./helpContent";
@@ -14,7 +14,7 @@ const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, 
 const todayStr = () => ymd(new Date());
 const addDays = (dateStr, days) => { const d = new Date(dateStr + "T00:00:00"); d.setDate(d.getDate() + days); return ymd(d); };
 const addMonths = (dateStr, months) => { const d = new Date(dateStr + "T00:00:00"); d.setMonth(d.getMonth() + months); return ymd(d); };
-// Next unpaid installment's due date, relative to the enrollment's own start date — works for
+// Next unpaid installment's due date, relative to the enrollment's own start date, works for
 // any package with more than one term (Performance Quarterly/Semi Annual, and Season plans).
 function nextDueInfo(enr) {
   if (!enr || enr.terms <= 1 || enr.terms_paid >= enr.terms) return null;
@@ -53,9 +53,9 @@ function nonCampActiveEnrollmentFor(enrollments, packages, playerId, date) {
 }
 const sessionTypeColor = (type) => (type === "match" ? { fg: "var(--maroon)", bg: "#FBEAE9" } : { fg: "var(--blue)", bg: "#E9EFF9" });
 const LOCATION_COLORS = [
-  { fg: "#154284", bg: "#E9EFF9" }, // Arca — main blue
-  { fg: "#1C7293", bg: "#E4F2F5" }, // Ateneo — teal-blue
-  { fg: "#5A7FBF", bg: "#EDF1FA" }, // Polo Club — soft periwinkle
+  { fg: "#154284", bg: "#E9EFF9" }, // Arca, main blue
+  { fg: "#1C7293", bg: "#E4F2F5" }, // Ateneo, teal-blue
+  { fg: "#5A7FBF", bg: "#EDF1FA" }, // Polo Club, soft periwinkle
   { fg: "#2D6CB5", bg: "#E7F0FA" }, // any location beyond the first three
 ];
 const locationColor = (index) => LOCATION_COLORS[index % LOCATION_COLORS.length];
@@ -98,6 +98,30 @@ function squareCropResize(file, size = 400) {
     img.src = url;
   });
 }
+function resizeMax(file, max = 600) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale); canvas.height = Math.round(img.height * scale);
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob((blob) => { URL.revokeObjectURL(url); blob ? resolve(blob) : reject(new Error("Could not process image.")); }, "image/jpeg", 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not load image.")); };
+    img.src = url;
+  });
+}
+// One photo per item: use the first size row that has one
+const itemPhotoFor = (merch, itemName) => (merch.find((m) => m.item === itemName && m.photo_url) || {}).photo_url || null;
+function Thumb({ url, size = 48, radius = 8 }) {
+  return url
+    ? <img src={url} alt="" style={{ width: size, height: size, objectFit: "contain", background: "#fff", border: "1px solid var(--line)", borderRadius: radius, flex: "none", display: "block" }} />
+    : <div style={{ width: size, height: size, background: "#EEF0F7", borderRadius: radius, display: "grid", placeItems: "center", color: "#9AA0BC", flex: "none" }}><ShoppingBag size={Math.round(size * 0.4)} strokeWidth={1.5} /></div>;
+}
 function downloadCSV(filename, rows) {
   const csv = rows.map((r) => r.map((cell) => {
     const s = String(cell ?? "");
@@ -112,7 +136,7 @@ function downloadCSV(filename, rows) {
 }
 
 /* --------------------------------- Styling -------------------------------- */
-const APP_VERSION = "4.0.0";
+const APP_VERSION = "4.1.0";
 const APP_DATE = "7 Dec 2026";
 const FONT_STACK = "'FC Barcelona','Segoe UI',system-ui,-apple-system,Arial,sans-serif";
 
@@ -265,7 +289,7 @@ function Modal({ title, onClose, children, wide, size }) {
       <div className="bam-card bam-scroll" style={{ width, maxWidth, maxHeight: "88vh", overflowY: "auto", padding: 20 }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
           <h3 className="bam-display" style={{ fontSize: 17, margin: 0 }}>{title}</h3>
-          <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={onClose}><X size={16} /></button>
+          <button title="Close" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={onClose}><X size={16} /></button>
         </div>
         {children}
       </div>
@@ -274,7 +298,7 @@ function Modal({ title, onClose, children, wide, size }) {
 }
 
 /* ==================================================================== */
-/*  AUTH — real Supabase Auth (email/password), username stored in profiles */
+/*  AUTH, real Supabase Auth (email/password), username stored in profiles */
 /* ==================================================================== */
 function AuthScreen() {
   const [mode, setMode] = useState("signin");
@@ -368,7 +392,7 @@ export default function App() {
           <p style={{ fontSize: 14, color: "var(--muted)", marginBottom: 10 }}>{connError}</p>
           <p style={{ fontSize: 13, color: "var(--muted)" }}>
             Check your <code>.env</code> file (or Vercel Environment Variables): <code>VITE_SUPABASE_URL</code> should be just your project's base URL,
-            e.g. <code>https://xxxxxxxxxxxx.supabase.co</code> — with nothing added after <code>.co</code>.
+            e.g. <code>https://xxxxxxxxxxxx.supabase.co</code>, with nothing added after <code>.co</code>.
           </p>
         </div>
       </div>
@@ -416,7 +440,7 @@ function ClubApp({ user }) {
   const [locationModal, setLocationModal] = useState(null);
   const [search, setSearch] = useState("");
 
-  const profileName = (id) => profiles.find((p) => p.id === id)?.username || "—";
+  const profileName = (id) => profiles.find((p) => p.id === id)?.username || "Unknown";
   const parentById = (id) => parents.find((p) => p.id === id);
   const playerById = (id) => players.find((p) => p.id === id);
 
@@ -476,6 +500,24 @@ function ClubApp({ user }) {
     } catch (e) {
       alert(e.message || "Could not upload photo.");
     }
+  };
+
+  const uploadMerchPhoto = async (itemName, file) => {
+    try {
+      const blob = await resizeMax(file, 600);
+      const path = `${uid()}.jpg`;
+      const { error: upErr } = await supabase.storage.from("merch-photos").upload(path, blob, { upsert: true, contentType: "image/jpeg" });
+      if (upErr) { alert(upErr.message); return; }
+      const { data } = supabase.storage.from("merch-photos").getPublicUrl(path);
+      const { error } = await supabase.from("merchandise").update({ photo_url: data.publicUrl }).eq("item", itemName);
+      if (error) { alert(error.message); return; }
+      await fetchCore();
+    } catch (e) { alert(e.message || "Could not upload photo."); }
+  };
+  const removeMerchPhoto = async (itemName) => {
+    if (!confirm(`Remove the photo of ${itemName}?`)) return;
+    await supabase.from("merchandise").update({ photo_url: null }).eq("item", itemName);
+    await fetchCore();
   };
 
   /* ---- packages ---- */
@@ -747,7 +789,7 @@ function ClubApp({ user }) {
         {tab === "attendance" && <AttendanceTab players={players} enrollments={enrollments} packages={packages} locations={locations} user={user} onDataChanged={fetchCore} />}
         {tab === "packages" && <PackagesTab packages={packages} enrollments={enrollments} onAdd={() => setPackageModal({ sortOrder: Math.max(0, ...packages.map((p) => p.sort_order || 0)) + 1 })} onEdit={(p) => setPackageModal(p)} onDelete={deletePackage} />}
         {tab === "locations" && <LocationsTab locations={locations} onAdd={() => setLocationModal({ sortOrder: Math.max(0, ...locations.map((l) => l.sort_order || 0)) + 1 })} onEdit={(l) => setLocationModal(l)} onDelete={deleteLocation} />}
-        {tab === "merch" && <MerchTab merch={merch} onAdd={() => setMerchModal({ bulk: true })} onEdit={(m) => setMerchModal(m)} onDelete={deleteMerch} />}
+        {tab === "merch" && <MerchTab merch={merch} onAdd={() => setMerchModal({ bulk: true })} onEdit={(m) => setMerchModal(m)} onDelete={deleteMerch} onPhoto={uploadMerchPhoto} onRemovePhoto={removeMerchPhoto} />}
         {tab === "inventory" && <InventoryTab merch={merch} onAddStock={(m) => setStockModal(m)} onRemoveStock={(m) => setRemoveStockModal(m)} />}
         {tab === "sales" && <SalesTab players={players} merch={merch} user={user} onSaleRecorded={fetchCore} />}
         {tab === "matchdays" && <MatchDaysTab players={players} user={user} />}
@@ -768,6 +810,39 @@ function ClubApp({ user }) {
       )}
       {stockModal && <AddStockModal sku={stockModal} onClose={() => setStockModal(null)} onSave={async (qty, note) => { await addStock(stockModal, qty, note); setStockModal(null); }} />}
       {removeStockModal && <RemoveStockModal sku={removeStockModal} onClose={() => setRemoveStockModal(null)} onSave={async (qty, reason, note) => { await removeStock(removeStockModal, qty, reason, note); setRemoveStockModal(null); }} />}
+    </div>
+  );
+}
+
+/* Discount entry: choose peso or percent. Always reports the peso amount to the parent. */
+function DiscountField({ label, base, onChange, hint }) {
+  const [mode, setMode] = useState("peso");
+  const [raw, setRaw] = useState("");
+  const baseNum = Number(base) || 0;
+  const toPeso = (m, r) => {
+    const n = Math.max(0, Number(r) || 0);
+    if (m === "pct") return Math.round(baseNum * Math.min(100, n)) / 100;
+    return n;
+  };
+  useEffect(() => { onChange(String(toPeso(mode, raw))); }, [mode, baseNum]);
+  const peso = toPeso(mode, raw);
+  const pctOfBase = baseNum > 0 ? Math.round((peso / baseNum) * 1000) / 10 : 0;
+  const seg = (m, text) => (
+    <button type="button" onClick={() => setMode(m)} style={{ border: "1px solid var(--line)", background: mode === m ? "var(--blue)" : "#fff", color: mode === m ? "#fff" : "var(--ink)", padding: "0 11px", cursor: "pointer", fontSize: 13, fontFamily: "inherit", borderRadius: m === "peso" ? "8px 0 0 8px" : "0 8px 8px 0", marginLeft: m === "pct" ? -1 : 0 }}>{text}</button>
+  );
+  return (
+    <div style={{ marginBottom: 8 }}>
+      {label && <label className="bam-label">{label}</label>}
+      <div style={{ display: "flex", alignItems: "stretch", gap: 8 }}>
+        <input type="number" min="0" max={mode === "pct" ? 100 : undefined} step="any" className="bam-input" value={raw} placeholder={mode === "pct" ? "Percent" : "Amount in pesos"}
+          onChange={(e) => { setRaw(e.target.value); onChange(String(toPeso(mode, e.target.value))); }} />
+        <div style={{ display: "flex", flex: "none" }}>{seg("peso", "₱")}{seg("pct", "%")}</div>
+      </div>
+      {peso > 0 && baseNum > 0 && (
+        <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 3 }}>
+          {mode === "pct" ? `${raw}% = ${fmtMoney(peso)} off` : `${fmtMoney(peso)} is ${pctOfBase}% of ${fmtMoney(baseNum)}`}{hint ? ` ${hint}` : ""}
+        </div>
+      )}
     </div>
   );
 }
@@ -804,7 +879,8 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
   const [weekRows, setWeekRows] = useState([]);
   const today = todayStr();
   const thisMonth = today.slice(0, 7);
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
+  const weekStart = addDays(today, -((new Date(today + "T00:00:00").getDay() + 6) % 7)); // Monday of this week
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   useEffect(() => {
     (async () => {
@@ -815,7 +891,7 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
         supabase.from("payment_log").select("amount").gte("created_at", thisMonth + "-01"),
         supabase.from("sales").select("total").gte("date", thisMonth + "-01"),
         supabase.from("match_payments").select("amount, discount").gte("date", thisMonth + "-01"),
-        supabase.from("attendance").select("player_id, date, session_type, location_id").gte("date", addDays(today, -6)).lte("date", today),
+        supabase.from("attendance").select("player_id, date, session_type, location_id").gte("date", weekStart).lte("date", addDays(weekStart, 6)),
       ]);
       const sum = (r, key) => (r.data || []).reduce((s, x) => s + Number(x[key] || 0), 0);
       const matchNet = (r) => (r.data || []).reduce((s, x) => s + Math.max(0, Number(x.amount || 0) - Number(x.discount || 0)), 0);
@@ -935,8 +1011,8 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
       </div>
 
       <div className="bam-sec">
-        <h3 className="bam-h">Attendance, last 7 days</h3>
-        <div className="bam-sub">Players marked present per day, by location.</div>
+        <h3 className="bam-h">Attendance, this week</h3>
+        <div className="bam-sub">Players marked present per day, by location. The week runs Monday to Sunday.</div>
         <div className="bam-card" style={{ overflowX: "auto" }}>
           <div className="bam-wk">
             <div className="bam-wk-row head">
@@ -1058,7 +1134,7 @@ function PlayersTab({ players, enrollments, packages, parentById, search, setSea
         const enr = activeEnrollmentFor(enrollments, p.id, today);
         const parent = parentById(p.parent_id);
         const pct = pctFor(p.id);
-        rows.push([p.name, p.nickname || "", p.birth_date, age(p.birth_date), enr ? (enr.package_name + (enr.plan ? ` — ${planLabel(enr.plan)}` : "")) : "", enr ? (enr.credits !== null ? `${enr.credits_remaining}/${enr.credits}` : "Unlimited") : "", enr ? enr.expiry_date : "", parent ? parent.name : "", pct === null ? "" : pct + "%"]);
+        rows.push([p.name, p.nickname || "", p.birth_date, age(p.birth_date), enr ? (enr.package_name + (enr.plan ? `, ${planLabel(enr.plan)}` : "")) : "", enr ? (enr.credits !== null ? `${enr.credits_remaining}/${enr.credits}` : "Unlimited") : "", enr ? enr.expiry_date : "", parent ? parent.name : "", pct === null ? "" : pct + "%"]);
       });
       downloadCSV("players.csv", rows);
     } finally {
@@ -1109,18 +1185,18 @@ function PlayersTab({ players, enrollments, packages, parentById, search, setSea
                 <React.Fragment key={p.id}>
                   <tr style={{ cursor: "pointer" }} onClick={() => setExpanded(isOpen ? null : p.id)}>
                     <td style={{ fontWeight: 600 }}><div style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar player={p} size={28} />{p.name}</div></td>
-                    <td style={{ color: "var(--muted)" }}>{p.nickname || "—"}</td>
+                    <td style={{ color: "var(--muted)" }}>{p.nickname || ""}</td>
                     <td>{fmtDate(p.birth_date)}</td>
                     <td>{age(p.birth_date)}</td>
-                    <td>{enr ? <>{enr.package_name}{enr.plan && <span style={{ color: "var(--muted)" }}> — {planLabel(enr.plan)}</span>}</> : <span className="bam-badge" style={{ background: "#FDEEF0", color: "var(--red)" }}>No package</span>}</td>
-                    <td>{enr ? <span className="bam-badge" style={{ background: "#E9EFF9", color: "var(--blue)" }}>{enr.credits !== null ? `${enr.credits_remaining}/${enr.credits} credits` : "Unlimited"} · exp {fmtDate(enr.expiry_date)}</span> : "—"}</td>
+                    <td>{enr ? <>{enr.package_name}{enr.plan && <span style={{ color: "var(--muted)" }}>, {planLabel(enr.plan)}</span>}</> : <span className="bam-badge" style={{ background: "#FDEEF0", color: "var(--red)" }}>No package</span>}</td>
+                    <td>{enr ? <span className="bam-badge" style={{ background: "#E9EFF9", color: "var(--blue)" }}>{enr.credits !== null ? `${enr.credits_remaining}/${enr.credits} credits` : "Unlimited"} · exp {fmtDate(enr.expiry_date)}</span> : "-"}</td>
                     <td>{parent ? parent.name : <span style={{ color: "var(--red)" }}>Unassigned</span>}</td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: "flex", gap: 6 }}>
                         <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} title="Attendance report" onClick={() => setReportPlayer(p)}><Percent size={13} /></button>
-                        <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEnroll(p.id)}><CreditCard size={13} /></button>
-                        <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(p)}><Pencil size={13} /></button>
-                        <button className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => onDelete(p.id)}><Trash2 size={13} /></button>
+                        <button title="Enroll" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEnroll(p.id)}><CreditCard size={13} /></button>
+                        <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(p)}><Pencil size={13} /></button>
+                        <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => onDelete(p.id)}><Trash2 size={13} /></button>
                       </div>
                     </td>
                   </tr>
@@ -1183,7 +1259,7 @@ function PlayerDetail({ player, enrollments, packages, onPayTerm, onExtend, prof
                   {x.free_sessions > 0 ? ` · +${x.free_sessions} free session${x.free_sessions > 1 ? "s" : ""}` : ""}
                   {" · "}{x.payment_required ? `Paid ${fmtMoney(Math.max(0, x.amount - x.discount))}${x.discount > 0 ? ` (discount ${fmtMoney(x.discount)})` : ""}` : "No payment"}
                   {x.retro_applied > 0 ? ` · ${x.retro_applied} past attendance credited` : ""}
-                  <div style={{ color: "var(--muted)" }}>"{x.note}" — {profileName(x.created_by)}, {fmtDateTime(x.created_at)}</div>
+                  <div style={{ color: "var(--muted)" }}>"{x.note}", {profileName(x.created_by)}, {fmtDateTime(x.created_at)}</div>
                 </div>
               ))}
               {e.terms > 1 && (
@@ -1210,8 +1286,8 @@ function PlayerDetail({ player, enrollments, packages, onPayTerm, onExtend, prof
                 <span>{fmtDate(a.date)}</span>
                 <span className="bam-badge" style={{ background: c.bg, color: c.fg }}>{isCamp ? (campPkg ? campPkg.name : "Camp") : a.session_type.charAt(0).toUpperCase() + a.session_type.slice(1)}</span>
               </div>
-              {a.no_credit && <div style={{ color: "var(--blue)", fontSize: 11 }}>Attendance only — no credit deducted</div>}
-              {!a.no_credit && !a.enrollment_id && <div style={{ color: "var(--red)", fontSize: 11 }}>No active package — nothing deducted</div>}
+              {a.no_credit && <div style={{ color: "var(--blue)", fontSize: 11 }}>Attendance only, no credit deducted</div>}
+              {!a.no_credit && !a.enrollment_id && <div style={{ color: "var(--red)", fontSize: 11 }}>No active package, nothing deducted</div>}
             </div>
           );
         })}
@@ -1331,7 +1407,7 @@ function ExtendExpiryModal({ enr, pkg, onClose, onSave }) {
   };
   const net = Math.max(0, (Number(amount) || 0) - (Number(discount) || 0));
   return (
-    <Modal title={`Extended expiry — ${enr.package_name}`} onClose={onClose}>
+    <Modal title={`Extended expiry: ${enr.package_name}`} onClose={onClose}>
       <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>
         Current: {fmtDate(enr.start_date)} → <strong>{fmtDate(enr.expiry_date)}</strong> · {enr.credits !== null ? `${enr.credits_remaining}/${enr.credits} credits left` : "Unlimited"}
       </div>
@@ -1349,7 +1425,7 @@ function ExtendExpiryModal({ enr, pkg, onClose, onSave }) {
           <input type="number" min="0" className="bam-input" style={{ marginBottom: 12 }} value={free} onChange={(e) => setFree(e.target.value)} />
         </>
       )}
-      <label className="bam-label">Notes — why is this extension being given?</label>
+      <label className="bam-label">Notes: why is this extension being given?</label>
       <textarea className="bam-input" rows={3} style={{ marginBottom: 12 }} placeholder="e.g. Player was injured for 6 weeks" value={note} onChange={(e) => setNote(e.target.value)} />
       <label className="bam-label">Payment</label>
       <select className="bam-input" style={{ marginBottom: 12 }} value={paid ? "yes" : "no"} onChange={(e) => setPaid(e.target.value === "yes")}>
@@ -1359,10 +1435,10 @@ function ExtendExpiryModal({ enr, pkg, onClose, onSave }) {
       {paid && (
         <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
           <div style={{ flex: 1 }}><label className="bam-label">Amount (₱)</label><input type="number" min="0" className="bam-input" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
-          <div style={{ flex: 1 }}><label className="bam-label">Discount (₱)</label><input type="number" min="0" className="bam-input" value={discount} onChange={(e) => setDiscount(e.target.value)} /></div>
+          <div style={{ flex: 1 }}><DiscountField label="Discount" base={Number(amount) || 0} onChange={setDiscount} /></div>
         </div>
       )}
-      {paid && <div style={{ fontSize: 13, marginBottom: 12 }}>Amount to collect: <strong>{fmtMoney(net)}</strong> — recorded in Enrollment today.</div>}
+      {paid && <div style={{ fontSize: 13, marginBottom: 12 }}>Amount to collect: <strong>{fmtMoney(net)}</strong>, recorded in Enrollment today.</div>}
       {retro.length > 0 && (
         <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, background: "#E9EFF9", padding: 10, borderRadius: 6, marginBottom: 12 }}>
           <input type="checkbox" checked={useRetro} onChange={(e) => setUseRetro(e.target.checked)} style={{ marginTop: 3 }} />
@@ -1403,7 +1479,7 @@ function AttendanceReportModal({ player, onClose }) {
   const overallPct = totalAll ? Math.round((totalMine / totalAll) * 100) : 0;
 
   return (
-    <Modal title={`Attendance Report — ${player.name}`} onClose={onClose} wide>
+    <Modal title={`Attendance Report: ${player.name}`} onClose={onClose} wide>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
         <span style={{ fontSize: 12, color: "var(--muted)" }}>Coverage</span>
         <input type="date" className="bam-input" style={{ width: 150 }} value={coverageFrom} onChange={(e) => setCoverageFrom(e.target.value)} />
@@ -1465,11 +1541,11 @@ function ParentsTab({ parents, players, onAdd, onEdit, onDelete }) {
               return (
                 <tr key={pa.id}>
                   <td style={{ fontWeight: 600 }}>{pa.name}</td>
-                  <td style={{ color: "var(--muted)" }}>{pa.phone || pa.email || "—"}</td>
+                  <td style={{ color: "var(--muted)" }}>{pa.phone || pa.email || ""}</td>
                   <td>{kids.length === 0 ? <span style={{ color: "#9494AA" }}>None linked</span> : kids.map((k) => k.name).join(", ")}</td>
                   <td><div style={{ display: "flex", gap: 6 }}>
-                    <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(pa)}><Pencil size={13} /></button>
-                    <button className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => onDelete(pa.id)}><Trash2 size={13} /></button>
+                    <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(pa)}><Pencil size={13} /></button>
+                    <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => onDelete(pa.id)}><Trash2 size={13} /></button>
                   </div></td>
                 </tr>
               );
@@ -1588,9 +1664,9 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
         <h2 className="bam-display" style={{ fontSize: 21, margin: 0 }}>Attendance Calendar</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setCursor(new Date(year, month - 1, 1))}><ChevronLeft size={15} /></button>
+          <button title="Previous month" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setCursor(new Date(year, month - 1, 1))}><ChevronLeft size={15} /></button>
           <span style={{ fontWeight: 700, minWidth: 150, textAlign: "center" }}>{monthLabelStr}</span>
-          <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setCursor(new Date(year, month + 1, 1))}><ChevronRight size={15} /></button>
+          <button title="Next month" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setCursor(new Date(year, month + 1, 1))}><ChevronRight size={15} /></button>
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 8, marginBottom: 6 }}>
@@ -1721,12 +1797,12 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
       } else if (colKey.startsWith("camp:")) {
         const campPackageId = colKey.slice(5);
         const campEnr = campEnrollmentFor(enrollments, playerId, campPackageId);
-        if (!campEnr) return; // not enrolled — button should be disabled anyway
+        if (!campEnr) return; // not enrolled, button should be disabled anyway
         await supabase.from("attendance").insert({ player_id: playerId, date, session_type: "camp", camp_package_id: campPackageId, enrollment_id: campEnr.id, no_credit: false, created_by: user.id });
       } else if (colKey.startsWith("program:")) {
         const programPackageId = colKey.slice(8);
         const progEnr = programEnrollmentFor(enrollments, playerId, programPackageId, date);
-        if (!progEnr) return; // not enrolled — button should be disabled anyway
+        if (!progEnr) return; // not enrolled, button should be disabled anyway
         if (progEnr.credits !== null) await supabase.from("enrollments").update({ credits_remaining: progEnr.credits_remaining - 1 }).eq("id", progEnr.id);
         await supabase.from("attendance").insert({ player_id: playerId, date, session_type: "special_program", special_program_package_id: programPackageId, enrollment_id: progEnr.id, no_credit: false, created_by: user.id });
       }
@@ -1805,7 +1881,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                       <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
                       <div style={{ fontSize: 12, color: enr ? "var(--muted)" : "var(--red)" }}>{enr ? `${enr.package_name} · ${enr.credits !== null ? enr.credits_remaining + " credits left" : "unlimited"}` : "No active package"}</div>
                     </div>
-                    <div style={{ width: 100, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{p.nickname || "—"}</div>
+                    <div style={{ width: 100, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{p.nickname || ""}</div>
                     <div style={{ width: 110, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{fmtDate(p.birth_date)}</div>
                     {columns.map((col) => {
                       const isCampCol = col.key.startsWith("camp:");
@@ -1880,8 +1956,8 @@ function PackagesTab({ packages, enrollments, onAdd, onEdit, onDelete }) {
                   <div className="bam-display" style={{ fontSize: 17, minWidth: 100, textAlign: "right" }}>{cat === "season" ? fmtMoney(pkg.annual_amount) : fmtMoney(pkg.amount)}</div>
                   <div className="bam-badge" style={{ background: "#E9EFF9", color: "var(--blue)", flexShrink: 0 }}>{active} active</div>
                   <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
-                    <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit({ id: pkg.id, name: pkg.name, description: pkg.description, amount: pkg.amount, credits: pkg.credits, expiryDays: pkg.expiry_days, terms: pkg.terms, sortOrder: pkg.sort_order, category: pkg.category, campStartDate: pkg.camp_start_date, campEndDate: pkg.camp_end_date, annualAmount: pkg.annual_amount, semiAnnualAmount: pkg.semi_annual_amount, quarterlyAmount: pkg.quarterly_amount })}><Pencil size={13} /></button>
-                    <button className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${pkg.name}?`)) onDelete(pkg.id); }}><Trash2 size={13} /></button>
+                    <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit({ id: pkg.id, name: pkg.name, description: pkg.description, amount: pkg.amount, credits: pkg.credits, expiryDays: pkg.expiry_days, terms: pkg.terms, sortOrder: pkg.sort_order, category: pkg.category, campStartDate: pkg.camp_start_date, campEndDate: pkg.camp_end_date, annualAmount: pkg.annual_amount, semiAnnualAmount: pkg.semi_annual_amount, quarterlyAmount: pkg.quarterly_amount })}><Pencil size={13} /></button>
+                    <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${pkg.name}?`)) onDelete(pkg.id); }}><Trash2 size={13} /></button>
                   </div>
                 </div>
               );
@@ -1949,11 +2025,11 @@ function PackageModal({ pkg, onClose, onSave }) {
               <div style={{ flex: 1 }}><label className="bam-label">Season Start Date</label><input type="date" className="bam-input" value={campStartDate} onChange={(e) => setCampStartDate(e.target.value)} /></div>
               <div style={{ flex: 1 }}><label className="bam-label">Season End Date</label><input type="date" className="bam-input" value={campEndDate} onChange={(e) => setCampEndDate(e.target.value)} /></div>
             </div>
-            <label className="bam-label">Annual — one-time payment (₱)</label>
+            <label className="bam-label">Annual: one-time payment (₱)</label>
             <input type="number" className="bam-input" style={{ marginBottom: 10 }} value={annualAmount} onChange={(e) => setAnnualAmount(e.target.value)} />
-            <label className="bam-label">Semi Annual — per payment, 2 total (₱)</label>
+            <label className="bam-label">Semi Annual: per payment, 2 total (₱)</label>
             <input type="number" className="bam-input" style={{ marginBottom: 10 }} value={semiAnnualAmount} onChange={(e) => setSemiAnnualAmount(e.target.value)} />
-            <label className="bam-label">Quarterly — per payment, 4 total (₱)</label>
+            <label className="bam-label">Quarterly: per payment, 4 total (₱)</label>
             <input type="number" className="bam-input" value={quarterlyAmount} onChange={(e) => setQuarterlyAmount(e.target.value)} />
           </div>
         </>
@@ -2013,8 +2089,8 @@ function LocationsTab({ locations, onAdd, onEdit, onDelete }) {
               <div style={{ flex: 1, fontWeight: 700, fontSize: 15 }}>{loc.name}</div>
               <span className="bam-badge" style={{ background: loc.enabled ? "#E9EFF9" : "#F2F2F5", color: loc.enabled ? "var(--blue)" : "#9494AA" }}>{loc.enabled ? "Enabled" : "Disabled"}</span>
               <div style={{ display: "flex", gap: 6 }}>
-                <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit({ id: loc.id, name: loc.name, enabled: loc.enabled, sortOrder: loc.sort_order })}><Pencil size={13} /></button>
-                <button className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${loc.name}?`)) onDelete(loc.id); }}><Trash2 size={13} /></button>
+                <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit({ id: loc.id, name: loc.name, enabled: loc.enabled, sortOrder: loc.sort_order })}><Pencil size={13} /></button>
+                <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${loc.name}?`)) onDelete(loc.id); }}><Trash2 size={13} /></button>
               </div>
             </div>
           );
@@ -2038,7 +2114,7 @@ function LocationModal({ loc, onClose, onSave }) {
       <label className="bam-label">Location Name</label>
       <input className="bam-input" style={{ marginBottom: 12 }} value={name} onChange={(e) => setName(e.target.value)} />
       <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, marginBottom: 12 }}>
-        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enabled — appears in Attendance
+        <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enabled: appears in Attendance
       </label>
       <label className="bam-label">Position in list</label>
       <input type="number" className="bam-input" style={{ marginBottom: 16 }} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
@@ -2048,7 +2124,7 @@ function LocationModal({ loc, onClose, onSave }) {
 }
 
 /* ------------------------------- Merchandise -------------------------------- */
-function MerchTab({ merch, onAdd, onEdit, onDelete }) {
+function MerchTab({ merch, onAdd, onEdit, onDelete, onPhoto, onRemovePhoto }) {
   const grouped = {};
   merch.forEach((m) => { (grouped[m.item] = grouped[m.item] || []).push(m); });
   return (
@@ -2058,11 +2134,19 @@ function MerchTab({ merch, onAdd, onEdit, onDelete }) {
         <button className="bam-btn bam-btn-primary" onClick={onAdd}><Plus size={15} /> Add Product</button>
       </div>
       <div className="bam-card" style={{ padding: 12, marginBottom: 16, background: "#E9EFF9" }}>
-        <strong>Full Kit — Jersey and Short</strong> · {fmtMoney(FULL_KIT_PRICE)} · built from any jersey + shorts variant, sold from the Daily Sales tab. Stock is deducted from those individual items.
+        <strong>Full Kit (Jersey and Short)</strong> · {fmtMoney(FULL_KIT_PRICE)} · built from any jersey + shorts variant, sold from the Daily Sales tab. Stock is deducted from those individual items.
       </div>
       {Object.keys(grouped).sort().map((itemName) => (
         <div key={itemName} className="bam-card" style={{ marginBottom: 14, overflow: "hidden" }}>
-          <div style={{ padding: "10px 14px", fontWeight: 700, borderBottom: "1px solid var(--line)", background: "#F9F9FC" }}>{itemName}</div>
+          <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--line)", background: "#F9FAFD", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <Thumb url={itemPhotoFor(merch, itemName)} size={56} />
+            <div style={{ fontWeight: 500, fontSize: 14.5, flex: 1, minWidth: 140 }}>{itemName}</div>
+            <label className="bam-btn bam-btn-ghost" style={{ cursor: "pointer" }}>
+              <Camera size={14} /> {itemPhotoFor(merch, itemName) ? "Change photo" : "Add photo"}
+              <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) onPhoto(itemName, f); }} />
+            </label>
+            {itemPhotoFor(merch, itemName) && <button title="Remove photo" className="bam-btn bam-btn-danger" style={{ padding: 7 }} onClick={() => onRemovePhoto(itemName)}><Trash2 size={13} /></button>}
+          </div>
           <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
             <thead><tr><th>Size</th><th>Price</th><th>Stock</th><th></th></tr></thead>
             <tbody>
@@ -2073,8 +2157,8 @@ function MerchTab({ merch, onAdd, onEdit, onDelete }) {
                   <td className={m.stock <= 3 ? "bam-lowstock" : ""}>{m.stock}</td>
                   <td>
                     <div style={{ display: "flex", gap: 6 }}>
-                      <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(m)}><Pencil size={13} /></button>
-                      <button className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${itemName} (${m.size})?`)) onDelete(m.id); }}><Trash2 size={13} /></button>
+                      <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(m)}><Pencil size={13} /></button>
+                      <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${itemName} (${m.size})?`)) onDelete(m.id); }}><Trash2 size={13} /></button>
                     </div>
                   </td>
                 </tr>
@@ -2083,7 +2167,7 @@ function MerchTab({ merch, onAdd, onEdit, onDelete }) {
           </table>
         </div>
       ))}
-      {merch.length === 0 && <p style={{ color: "#9494AA" }}>No products yet — add your first one.</p>}
+      {merch.length === 0 && <p style={{ color: "#9494AA" }}>No products yet, add your first one.</p>}
     </div>
   );
 }
@@ -2124,17 +2208,17 @@ function AddProductModal({ onClose, onSave }) {
     <Modal title="Add Product" onClose={onClose}>
       <label className="bam-label">Item Name</label>
       <input className="bam-input" style={{ marginBottom: 12 }} placeholder="e.g. Jersey (White)" value={item} onChange={(e) => setItem(e.target.value)} />
-      <label className="bam-label">Price (₱) — applies to all sizes below</label>
+      <label className="bam-label">Price (₱): applies to all sizes below</label>
       <input type="number" className="bam-input" style={{ marginBottom: 12 }} value={price} onChange={(e) => setPrice(e.target.value)} />
       <label className="bam-label">Sizes</label>
       <select className="bam-input" style={{ marginBottom: 10 }} value={sizeMode} onChange={(e) => setSizeMode(e.target.value)}>
-        <option value="standard">Standard apparel sizes (XS–XL, Kids &amp; Adult)</option>
+        <option value="standard">Standard apparel sizes (XS to XL, Kids &amp; Adult)</option>
         <option value="socks">Sock sizes (S, M, L, XL)</option>
         <option value="onesize">One size</option>
         <option value="custom">Custom (comma-separated)</option>
       </select>
       {sizeMode === "custom" && <input className="bam-input" style={{ marginBottom: 12 }} placeholder="e.g. 32, 34, 36" value={customSizes} onChange={(e) => setCustomSizes(e.target.value)} />}
-      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 12 }}>Will create: {resolvedSizes.join(", ") || "—"}</div>
+      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 12 }}>Will create: {resolvedSizes.join(", ") || "none"}</div>
       <label className="bam-label">Initial stock per size</label>
       <input type="number" className="bam-input" style={{ marginBottom: 16 }} value={initialStock} onChange={(e) => setInitialStock(e.target.value)} />
       <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} onClick={submit}>Add Product</button>
@@ -2181,37 +2265,46 @@ function InventoryTab({ merch, onAddStock, onRemoveStock }) {
           <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600, marginBottom: 4 }}>Latest stock activity</div>
           {latest ? (
             <>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{latest.item} — {latest.size} <span style={{ color: latest.qty >= 0 ? "var(--blue)" : "var(--red)" }}>{latest.qty >= 0 ? "+" : ""}{latest.qty}</span></div>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{latest.item}, {latest.size} <span style={{ color: latest.qty >= 0 ? "var(--blue)" : "var(--red)" }}>{latest.qty >= 0 ? "+" : ""}{latest.qty}</span></div>
               <div style={{ fontSize: 12, color: "var(--muted)" }}>{fmtDateTime(latest.created_at)} · {REASON_LABELS[latest.reason] || latest.reason}{latest.note ? ` · ${latest.note}` : ""}</div>
             </>
           ) : <div style={{ fontSize: 13, color: "#9494AA" }}>No stock activity logged yet.</div>}
         </div>
       </div>
-      <div className="bam-card" style={{ overflow: "hidden" }}>
-        <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><th>Item</th><th>Size</th><th>Remaining Stock</th><th>Last Restocked</th><th></th></tr></thead>
-          <tbody>
-            {Object.keys(grouped).sort().map((itemName) => grouped[itemName].map((m, idx) => {
-              const lr = lastRestock(m.id);
-              return (
-                <tr key={m.id}>
-                  <td style={{ fontWeight: idx === 0 ? 600 : 400 }}>{idx === 0 ? itemName : ""}</td>
-                  <td>{m.size}</td>
-                  <td className={m.stock <= 3 ? "bam-lowstock" : ""}>{m.stock}{m.stock <= 3 && <span className="bam-badge" style={{ marginLeft: 6, background: "#FDEEF0", color: "var(--red)" }}>Low</span>}</td>
-                  <td style={{ color: "var(--muted)", fontSize: 13 }}>{lr ? `${fmtDateTime(lr.created_at)} (+${lr.qty})` : "—"}</td>
-                  <td>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button className="bam-btn bam-btn-secondary" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => onAddStock(m)}><PackagePlus size={13} /> Add Stock</button>
-                      <button className="bam-btn bam-btn-danger" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => onRemoveStock(m)}><Minus size={13} /> Remove Stock</button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            }))}
-            {merch.length === 0 && <tr><td colSpan={5} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No merchandise yet.</td></tr>}
-          </tbody>
-        </table>
-      </div>
+      {Object.keys(grouped).sort().map((itemName) => (
+        <div key={itemName} className="bam-card" style={{ marginBottom: 14, overflow: "hidden" }}>
+          <div style={{ padding: "10px 14px", fontWeight: 500, fontSize: 14.5, borderBottom: "1px solid var(--line)", background: "#F9FAFD" }}>{itemName}</div>
+          <div style={{ display: "flex", alignItems: "stretch", flexWrap: "wrap" }}>
+            <div style={{ padding: 14, display: "flex", alignItems: "flex-start", justifyContent: "center", flex: "none" }}>
+              <Thumb url={itemPhotoFor(merch, itemName)} size={132} radius={10} />
+            </div>
+            <div style={{ flex: 1, minWidth: 320, overflowX: "auto" }}>
+              <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead><tr><th>Size</th><th>Remaining stock</th><th>Last restocked</th><th></th></tr></thead>
+                <tbody>
+                  {grouped[itemName].map((m) => {
+                    const lr = lastRestock(m.id);
+                    return (
+                      <tr key={m.id}>
+                        <td>{m.size}</td>
+                        <td className={m.stock <= 3 ? "bam-lowstock" : ""}>{m.stock}{m.stock <= 3 && <span className="bam-badge" style={{ marginLeft: 6, background: "#FDEEF0", color: "var(--red)" }}>Low</span>}</td>
+                        <td style={{ color: "var(--muted)", fontSize: 13 }}>{lr ? `${fmtDateTime(lr.created_at)} (+${lr.qty})` : "Never"}</td>
+                        <td>
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <button className="bam-btn bam-btn-secondary" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => onAddStock(m)}><PackagePlus size={13} /> Add Stock</button>
+                            <button className="bam-btn bam-btn-danger" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => onRemoveStock(m)}><Minus size={13} /> Remove Stock</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ))}
+      {merch.length === 0 && <p style={{ color: "#9494AA" }}>No merchandise yet.</p>}
     </div>
   );
 }
@@ -2226,7 +2319,7 @@ function RemoveStockModal({ sku, onClose, onSave }) {
     onSave(n, reason, note.trim());
   };
   return (
-    <Modal title={`Remove Stock — ${sku.item} (${sku.size})`} onClose={onClose}>
+    <Modal title={`Remove Stock: ${sku.item} (${sku.size})`} onClose={onClose}>
       <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>Current stock: <strong>{sku.stock}</strong></div>
       <label className="bam-label">Quantity to remove</label>
       <input type="number" min="1" className="bam-input" style={{ marginBottom: 12 }} value={qty} onChange={(e) => setQty(e.target.value)} />
@@ -2250,7 +2343,7 @@ function AddStockModal({ sku, onClose, onSave }) {
   const [note, setNote] = useState("");
   const submit = () => { const n = Number(qty); if (!n || n <= 0) { alert("Enter a quantity greater than 0."); return; } onSave(n, note.trim()); };
   return (
-    <Modal title={`Add Stock — ${sku.item} (${sku.size})`} onClose={onClose}>
+    <Modal title={`Add Stock: ${sku.item} (${sku.size})`} onClose={onClose}>
       <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>Current stock: <strong>{sku.stock}</strong></div>
       <label className="bam-label">Quantity to add</label>
       <input type="number" min="1" className="bam-input" style={{ marginBottom: 12 }} value={qty} onChange={(e) => setQty(e.target.value)} />
@@ -2267,13 +2360,15 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
   const [date, setDate] = useState(todayStr());
   const [playerId, setPlayerId] = useState("");
   const [lines, setLines] = useState([]);
-  const [discountPct, setDiscountPct] = useState(0);
+  const [discountPeso, setDiscountPeso] = useState(0);
+  const [saleResetN, setSaleResetN] = useState(0);
   const [discountNote, setDiscountNote] = useState("");
   const [pickerKind, setPickerKind] = useState("single");
   const [pickerSkuId, setPickerSkuId] = useState("");
   const [pickerJerseyId, setPickerJerseyId] = useState("");
   const [pickerShortId, setPickerShortId] = useState("");
   const [pickerQty, setPickerQty] = useState(1);
+  const thumbFor = (skuId) => { const m = merch.find((x) => x.id === skuId); return m ? itemPhotoFor(merch, m.item) : null; };
   const [dayList, setDayList] = useState([]);
   const [exportFrom, setExportFrom] = useState(todayStr());
   const [exportTo, setExportTo] = useState(todayStr());
@@ -2294,24 +2389,25 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
       if (!pickerSkuId) { alert("Choose an item."); return; }
       const m = merch.find((x) => x.id === pickerSkuId);
       if (availableStock(pickerSkuId) < pickerQty) { alert(`Only ${availableStock(pickerSkuId)} left in stock.`); return; }
-      setLines((ls) => [...ls, { id: uid(), kind: "single", skuId: pickerSkuId, label: `${m.item} — ${m.size}`, unitPrice: m.price, qty: pickerQty }]);
+      setLines((ls) => [...ls, { id: uid(), kind: "single", skuId: pickerSkuId, label: `${m.item}, ${m.size}`, unitPrice: m.price, qty: pickerQty }]);
     } else {
       if (!pickerJerseyId || !pickerShortId) { alert("Choose both a jersey and a short for the kit."); return; }
       if (availableStock(pickerJerseyId) < pickerQty || availableStock(pickerShortId) < pickerQty) { alert("Not enough stock for one of the kit components."); return; }
       const j = merch.find((x) => x.id === pickerJerseyId); const s = merch.find((x) => x.id === pickerShortId);
-      setLines((ls) => [...ls, { id: uid(), kind: "kit", jerseySkuId: pickerJerseyId, shortSkuId: pickerShortId, label: `Full Kit — ${j.item} (${j.size}) + ${s.item} (${s.size})`, unitPrice: FULL_KIT_PRICE, qty: pickerQty }]);
+      setLines((ls) => [...ls, { id: uid(), kind: "kit", jerseySkuId: pickerJerseyId, shortSkuId: pickerShortId, label: `Full Kit: ${j.item} (${j.size}) + ${s.item} (${s.size})`, unitPrice: FULL_KIT_PRICE, qty: pickerQty }]);
     }
     setPickerSkuId(""); setPickerJerseyId(""); setPickerShortId(""); setPickerQty(1);
   };
   const removeLine = (id) => setLines((ls) => ls.filter((l) => l.id !== id));
   const subtotal = lines.reduce((s, l) => s + l.unitPrice * l.qty, 0);
-  const discountAmount = subtotal * ((Number(discountPct) || 0) / 100);
+  const discountAmount = Math.min(subtotal, Math.max(0, Number(discountPeso) || 0));
+  const discountPct = subtotal > 0 ? Math.round((discountAmount / subtotal) * 10000) / 100 : 0;
   const total = Math.max(0, subtotal - discountAmount);
 
   const completeSale = async () => {
     if (!playerId) { alert("Select the player this sale is connected to."); return; }
     if (lines.length === 0) { alert("Add at least one item."); return; }
-    const { error: saleErr } = await supabase.from("sales").insert({ date, player_id: playerId, lines, discount: discountAmount, discount_pct: Number(discountPct) || 0, discount_note: discountNote.trim() || null, subtotal, total, created_by: user.id });
+    const { error: saleErr } = await supabase.from("sales").insert({ date, player_id: playerId, lines, discount: discountAmount, discount_pct: discountPct, discount_note: discountNote.trim() || null, subtotal, total, created_by: user.id });
     if (saleErr) { alert(saleErr.message); return; }
     for (const line of lines) {
       const ids = line.kind === "kit" ? [line.jerseySkuId, line.shortSkuId] : [line.skuId];
@@ -2320,7 +2416,7 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
         if (m) await supabase.from("merchandise").update({ stock: m.stock - line.qty }).eq("id", skuId);
       }
     }
-    setLines([]); setDiscountPct(0); setDiscountNote(""); setPlayerId("");
+    setLines([]); setDiscountPeso(0); setSaleResetN((n) => n + 1); setDiscountNote(""); setPlayerId("");
     await loadDay();
     await onSaleRecorded();
   };
@@ -2339,7 +2435,7 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
     await onSaleRecorded();
   };
 
-  const playerName = (id) => players.find((p) => p.id === id)?.name || "—";
+  const playerName = (id) => players.find((p) => p.id === id)?.name || "Unknown";
 
   const exportCSV = async () => {
     const { data } = await supabase.from("sales").select("*").gte("date", exportFrom).lte("date", exportTo).order("date");
@@ -2368,27 +2464,32 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
             <button className="bam-btn" style={{ background: pickerKind === "kit" ? "var(--navy)" : "#fff", color: pickerKind === "kit" ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }} onClick={() => setPickerKind("kit")}>Full Kit</button>
           </div>
           {pickerKind === "single" ? (
-            <select className="bam-input" style={{ marginBottom: 10 }} value={pickerSkuId} onChange={(e) => setPickerSkuId(e.target.value)}>
-              <option value="">Choose item…</option>
-              {merch.map((m) => <option key={m.id} value={m.id} disabled={availableStock(m.id) <= 0}>{m.item} — {m.size} ({availableStock(m.id)} in stock) · {fmtMoney(m.price)}</option>)}
-            </select>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 10 }}>
+              <Thumb url={thumbFor(pickerSkuId)} size={56} />
+              <select className="bam-input" value={pickerSkuId} onChange={(e) => setPickerSkuId(e.target.value)}>
+                <option value="">Choose item…</option>
+                {merch.map((m) => <option key={m.id} value={m.id} disabled={availableStock(m.id) <= 0}>{m.item}, {m.size} ({availableStock(m.id)} in stock) · {fmtMoney(m.price)}</option>)}
+              </select>
+            </div>
           ) : (
             <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
+              <Thumb url={thumbFor(pickerJerseyId)} size={56} />
               <select className="bam-input" style={{ flex: 1, minWidth: 180 }} value={pickerJerseyId} onChange={(e) => setPickerJerseyId(e.target.value)}>
                 <option value="">Choose jersey…</option>
-                {jerseyOptions.map((m) => <option key={m.id} value={m.id} disabled={availableStock(m.id) <= 0}>{m.item} — {m.size} ({availableStock(m.id)} in stock)</option>)}
+                {jerseyOptions.map((m) => <option key={m.id} value={m.id} disabled={availableStock(m.id) <= 0}>{m.item}, {m.size} ({availableStock(m.id)} in stock)</option>)}
               </select>
+              <Thumb url={thumbFor(pickerShortId)} size={56} />
               <select className="bam-input" style={{ flex: 1, minWidth: 180 }} value={pickerShortId} onChange={(e) => setPickerShortId(e.target.value)}>
                 <option value="">Choose short…</option>
-                {shortOptions.map((m) => <option key={m.id} value={m.id} disabled={availableStock(m.id) <= 0}>{m.item} — {m.size} ({availableStock(m.id)} in stock)</option>)}
+                {shortOptions.map((m) => <option key={m.id} value={m.id} disabled={availableStock(m.id) <= 0}>{m.item}, {m.size} ({availableStock(m.id)} in stock)</option>)}
               </select>
             </div>
           )}
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
             <label className="bam-label" style={{ margin: 0 }}>Qty</label>
-            <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setPickerQty((q) => Math.max(1, q - 1))}><Minus size={13} /></button>
+            <button title="Less" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setPickerQty((q) => Math.max(1, q - 1))}><Minus size={13} /></button>
             <span style={{ minWidth: 24, textAlign: "center", fontWeight: 700 }}>{pickerQty}</span>
-            <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setPickerQty((q) => q + 1)}><Plus size={13} /></button>
+            <button title="More" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setPickerQty((q) => q + 1)}><Plus size={13} /></button>
             <button className="bam-btn bam-btn-secondary" style={{ marginLeft: "auto" }} onClick={addLine}><Plus size={14} /> Add to sale</button>
           </div>
         </div>
@@ -2396,8 +2497,8 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
           <div style={{ marginBottom: 14 }}>
             {lines.map((l) => (
               <div key={l.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 4px", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
-                <span>{l.label} <span style={{ color: "var(--muted)" }}>× {l.qty}</span></span>
-                <span style={{ display: "flex", alignItems: "center", gap: 10 }}>{fmtMoney(l.unitPrice * l.qty)}<button className="bam-btn bam-btn-danger" style={{ padding: 4 }} onClick={() => removeLine(l.id)}><X size={12} /></button></span>
+                <span style={{ display: "flex", alignItems: "center", gap: 10 }}><Thumb url={thumbFor(l.kind === "kit" ? l.jerseySkuId : l.skuId)} size={36} radius={6} /><span>{l.label} <span style={{ color: "var(--muted)" }}>× {l.qty}</span></span></span>
+                <span style={{ display: "flex", alignItems: "center", gap: 10 }}>{fmtMoney(l.unitPrice * l.qty)}<button title="Remove from sale" className="bam-btn bam-btn-danger" style={{ padding: 4 }} onClick={() => removeLine(l.id)}><X size={12} /></button></span>
               </div>
             ))}
           </div>
@@ -2405,16 +2506,8 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <div style={{ width: 280 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, marginBottom: 6 }}><span>Subtotal</span><span>{fmtMoney(subtotal)}</span></div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 13, marginBottom: 4 }}>
-              <span>Discount (%)</span>
-              <input type="number" min="0" max="100" className="bam-input" style={{ width: 100, textAlign: "right" }} value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} />
-            </div>
-            {Number(discountPct) > 0 && (
-              <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "var(--muted)", marginBottom: 6 }}>
-                <span>Discount amount</span><span>-{fmtMoney(discountAmount)}</span>
-              </div>
-            )}
-            {Number(discountPct) > 0 && (
+            <DiscountField key={"sd" + saleResetN} label="Discount" base={subtotal} onChange={setDiscountPeso} />
+            {discountAmount > 0 && (
               <input className="bam-input" style={{ marginBottom: 10, fontSize: 12 }} placeholder="Reason for discount (optional)" value={discountNote} onChange={(e) => setDiscountNote(e.target.value)} />
             )}
             <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 16, borderTop: "1px solid var(--line)", paddingTop: 8, marginBottom: 12 }}><span>Total</span><span>{fmtMoney(total)}</span></div>
@@ -2433,7 +2526,7 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
                 <td style={{ fontSize: 13, color: "var(--muted)" }}>{s.lines.map((l) => `${l.label} ×${l.qty}`).join(", ")}</td>
                 <td>{fmtMoney(s.discount)}</td>
                 <td style={{ fontWeight: 700 }}>{fmtMoney(s.total)}</td>
-                <td><button className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => voidSale(s)}><Trash2 size={13} /></button></td>
+                <td><button title="Void sale" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => voidSale(s)}><Trash2 size={13} /></button></td>
               </tr>
             ))}
             {dayList.length === 0 && <tr><td colSpan={5} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No sales recorded for this date.</td></tr>}
@@ -2462,6 +2555,7 @@ function MatchDaysTab({ players, user }) {
   const [playerId, setPlayerId] = useState("");
   const [amount, setAmount] = useState("");
   const [discount, setDiscount] = useState(0);
+  const [resetN, setResetN] = useState(0);
   const [note, setNote] = useState("");
   const [dayList, setDayList] = useState([]);
   const [exportFrom, setExportFrom] = useState(todayStr());
@@ -2474,14 +2568,14 @@ function MatchDaysTab({ players, user }) {
   useEffect(() => { loadDay(); }, [date]);
 
   const total = Math.max(0, (Number(amount) || 0) - (Number(discount) || 0));
-  const playerName = (id) => players.find((p) => p.id === id)?.name || "—";
+  const playerName = (id) => players.find((p) => p.id === id)?.name || "Unknown";
 
   const submit = async () => {
     if (!playerId) { alert("Select the player this payment is connected to."); return; }
     if (!amount || Number(amount) <= 0) { alert("Enter an amount."); return; }
     const { error } = await supabase.from("match_payments").insert({ date, player_id: playerId, amount: Number(amount), discount: Number(discount) || 0, note: note.trim() || null, created_by: user.id });
     if (error) { alert(error.message); return; }
-    setPlayerId(""); setAmount(""); setDiscount(0); setNote("");
+    setPlayerId(""); setAmount(""); setDiscount(0); setNote(""); setResetN((n) => n + 1);
     await loadDay();
   };
 
@@ -2501,7 +2595,7 @@ function MatchDaysTab({ players, user }) {
   return (
     <div>
       <h2 className="bam-display" style={{ fontSize: 21, marginBottom: 16 }}>Match Days</h2>
-      <p style={{ fontSize: 12, color: "#9494AA", marginTop: -10, marginBottom: 16 }}>For one-off tournament/match fees — not tied to attendance marking.</p>
+      <p style={{ fontSize: 12, color: "#9494AA", marginTop: -10, marginBottom: 16 }}>For one-off tournament/match fees, not tied to attendance marking.</p>
       <div className="bam-card" style={{ padding: 18, marginBottom: 20 }}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
           <div style={{ flex: "1 1 160px" }}><label className="bam-label">Date</label><input type="date" className="bam-input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
@@ -2515,9 +2609,9 @@ function MatchDaysTab({ players, user }) {
         </div>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
           <div style={{ flex: "1 1 160px" }}><label className="bam-label">Amount (₱)</label><input type="number" className="bam-input" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></div>
-          <div style={{ flex: "1 1 160px" }}><label className="bam-label">Discount (₱)</label><input type="number" className="bam-input" value={discount} onChange={(e) => setDiscount(e.target.value)} /></div>
+          <div style={{ flex: "1 1 220px" }}><DiscountField key={"md" + resetN} label="Discount" base={Number(amount) || 0} onChange={setDiscount} /></div>
         </div>
-        <label className="bam-label">Notes — what this payment is for (e.g. tournament name)</label>
+        <label className="bam-label">Notes: what this payment is for (e.g. tournament name)</label>
         <input className="bam-input" style={{ marginBottom: 14 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Milo Cup Regional Qualifiers" />
         <div style={{ display: "flex", justifyContent: "flex-end" }}>
           <div style={{ width: 220 }}>
@@ -2534,10 +2628,10 @@ function MatchDaysTab({ players, user }) {
             {dayList.map((mp) => (
               <tr key={mp.id}>
                 <td style={{ fontWeight: 600 }}>{playerName(mp.player_id)}</td>
-                <td style={{ fontSize: 13, color: "var(--muted)" }}>{mp.note || "—"}</td>
+                <td style={{ fontSize: 13, color: "var(--muted)" }}>{mp.note || ""}</td>
                 <td>{fmtMoney(mp.discount)}</td>
                 <td style={{ fontWeight: 700 }}>{fmtMoney(Math.max(0, mp.amount - mp.discount))}</td>
-                <td><button className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => voidPayment(mp)}><Trash2 size={13} /></button></td>
+                <td><button title="Void payment" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => voidPayment(mp)}><Trash2 size={13} /></button></td>
               </tr>
             ))}
             {dayList.length === 0 && <tr><td colSpan={5} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No match day payments recorded for this date.</td></tr>}
@@ -2568,7 +2662,7 @@ function RevenueTab({ players }) {
   const [totalToday, setTotalToday] = useState(0);
   const [totalMonth, setTotalMonth] = useState(0);
   const [totalAllTime, setTotalAllTime] = useState(0);
-  const playerName = (id) => players.find((p) => p.id === id)?.name || "—";
+  const playerName = (id) => players.find((p) => p.id === id)?.name || "Unknown";
   const today = todayStr();
   const thisMonth = today.slice(0, 7);
 
@@ -2580,7 +2674,7 @@ function RevenueTab({ players }) {
       supabase.from("match_payments").select("*").gte("date", rangeFrom).lte("date", rangeTo),
     ]);
     const combined = [
-      ...(pay.data || []).map((p) => ({ id: p.id, date: p.created_at.slice(0, 10), at: p.created_at, type: "Enrollment", player: playerName(p.player_id), description: `${p.package_name} — ${p.term_label}`, amount: p.amount })),
+      ...(pay.data || []).map((p) => ({ id: p.id, date: p.created_at.slice(0, 10), at: p.created_at, type: "Enrollment", player: playerName(p.player_id), description: `${p.package_name}, ${p.term_label}`, amount: p.amount })),
       ...(sales.data || []).map((s) => ({ id: s.id, date: s.date, at: s.created_at, type: "Merchandise", player: playerName(s.player_id), description: s.lines.map((l) => `${l.label} ×${l.qty}`).join(", "), amount: s.total })),
       ...(matches.data || []).map((m) => ({ id: m.id, date: m.date, at: m.created_at, type: "Match Day", player: playerName(m.player_id), description: m.note || "Match day payment", amount: Math.max(0, m.amount - m.discount) })),
     ].sort((a, b) => b.at.localeCompare(a.at));
@@ -2768,7 +2862,6 @@ function EnrollModal({ player, packages, merch, onClose, onSave }) {
   }
   const totalReduction = (Number(discount) || 0) + (isSeason ? (Number(prorateAdjustment) || 0) : 0);
   const firstPaymentDue = Math.max(0, baseFirstPayment - totalReduction);
-  const discountPctOfFirst = baseFirstPayment > 0 ? Math.round(((Number(discount) || 0) / baseFirstPayment) * 100) : 0;
 
   const submit = () => {
     if (!packageId) { alert("Choose a package."); return; }
@@ -2786,7 +2879,7 @@ function EnrollModal({ player, packages, merch, onClose, onSave }) {
     <Modal title={`Enroll ${player ? player.name : ""}`} onClose={onClose}>
       <label className="bam-label">Package</label>
       <select className="bam-input" style={{ marginBottom: 12 }} value={packageId} onChange={(e) => setPackageId(e.target.value)}>
-        {packages.map((p) => <option key={p.id} value={p.id}>{p.name}{p.category !== "season" ? ` — ${fmtMoney(p.amount)}` : ""}</option>)}
+        {packages.map((p) => <option key={p.id} value={p.id}>{p.name}{p.category !== "season" ? `, ${fmtMoney(p.amount)}` : ""}</option>)}
       </select>
       {pkg && (
         <div className="bam-card" style={{ padding: 12, marginBottom: 12, background: "#F9F9FC" }}>
@@ -2806,12 +2899,12 @@ function EnrollModal({ player, packages, merch, onClose, onSave }) {
           <label className="bam-label">Jersey (kit)</label>
           <select className="bam-input" style={{ marginBottom: 12 }} value={jerseySkuId} onChange={(e) => setJerseySkuId(e.target.value)}>
             <option value="">Choose jersey size…</option>
-            {jerseyOptions.map((m) => <option key={m.id} value={m.id} disabled={m.stock <= 0}>{m.item} — {m.size} ({m.stock} in stock)</option>)}
+            {jerseyOptions.map((m) => <option key={m.id} value={m.id} disabled={m.stock <= 0}>{m.item}, {m.size} ({m.stock} in stock)</option>)}
           </select>
           <label className="bam-label">Shorts (kit)</label>
           <select className="bam-input" style={{ marginBottom: 16 }} value={shortSkuId} onChange={(e) => setShortSkuId(e.target.value)}>
             <option value="">Choose shorts size…</option>
-            {shortOptions.map((m) => <option key={m.id} value={m.id} disabled={m.stock <= 0}>{m.item} — {m.size} ({m.stock} in stock)</option>)}
+            {shortOptions.map((m) => <option key={m.id} value={m.id} disabled={m.stock <= 0}>{m.item}, {m.size} ({m.stock} in stock)</option>)}
           </select>
           <p style={{ fontSize: 11, color: "var(--muted)", marginTop: -10, marginBottom: 16 }}>One of each will be deducted from inventory automatically.</p>
         </>
@@ -2832,11 +2925,9 @@ function EnrollModal({ player, packages, merch, onClose, onSave }) {
             {plan === "semi_annual" && `2 payments of ${fmtMoney(pkg[SEASON_PLANS[1].amountField])} each. 2nd payment due ${fmtDate(addMonths(start, 6))}. Coverage: ${fmtDate(start)} → ${fmtDate(addDays(start, 365))}.`}
             {plan === "quarterly" && `4 payments of ${fmtMoney(pkg[SEASON_PLANS[2].amountField])} each, due every 3 months from the start date. Coverage: ${fmtDate(start)} → ${fmtDate(addDays(start, 365))}.`}
           </div>
-          <label className="bam-label">Pro-rated Adjustment (₱) — if joining after the season already started</label>
+          <label className="bam-label">Pro-rated Adjustment (₱): if joining after the season already started</label>
           <input type="number" className="bam-input" style={{ marginBottom: 12 }} value={prorateAdjustment} onChange={(e) => setProrateAdjustment(e.target.value)} />
-          <label className="bam-label">Total Discount (₱) — e.g. returning player, sibling discount</label>
-          <input type="number" className="bam-input" style={{ marginBottom: 4 }} value={discount} onChange={(e) => setDiscount(e.target.value)} />
-          {Number(discount) > 0 && <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 0, marginBottom: 12 }}>≈ {discountPctOfFirst}% of the first payment</p>}
+          <DiscountField label="Total discount: e.g. returning player, sibling discount" base={baseFirstPayment} onChange={setDiscount} />
           <div className="bam-card" style={{ padding: 12, marginBottom: 16, background: "#E9EFF9" }}>
             <div style={{ fontSize: 12, color: "var(--muted)" }}>First payment due today</div>
             <div className="bam-display" style={{ fontSize: 20 }}>{fmtMoney(firstPaymentDue)}</div>
@@ -2846,9 +2937,7 @@ function EnrollModal({ player, packages, merch, onClose, onSave }) {
         <>
           <label className="bam-label">Start Date</label>
           <input type="date" className="bam-input" style={{ marginBottom: 12 }} value={start} onChange={(e) => setStart(e.target.value)} />
-          <label className="bam-label">Discount (₱)</label>
-          <input type="number" className="bam-input" style={{ marginBottom: 4 }} value={discount} onChange={(e) => setDiscount(e.target.value)} />
-          {Number(discount) > 0 && <p style={{ fontSize: 11, color: "var(--muted)", marginTop: 0, marginBottom: 8 }}>≈ {discountPctOfFirst}% of {pkg?.terms > 1 ? "the first payment" : "the total"}</p>}
+          <DiscountField label="Discount" base={baseFirstPayment} onChange={setDiscount} />
           {pkg && (
             <div className="bam-card" style={{ padding: 12, marginBottom: 16, background: "#E9EFF9" }}>
               <div style={{ fontSize: 12, color: "var(--muted)" }}>{pkg.terms > 1 ? "First payment due today" : "Amount due today"}</div>
