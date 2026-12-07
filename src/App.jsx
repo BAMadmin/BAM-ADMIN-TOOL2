@@ -80,6 +80,16 @@ const SEASON_PLANS = [
 const planLabel = (key) => SEASON_PLANS.find((p) => p.key === key)?.label || "";
 const STANDARD_SIZES = ["XS Kids", "S Kids", "M Kids", "L Kids", "XL Kids", "S Adult", "M Adult", "L Adult", "XL Adult"];
 const SOCK_SIZES = ["S", "M", "L", "XL"];
+// Display order for sizes: Kids first (S, M, L, XL), then Adult (S, M, L, XL). Plain S, M, L, XL (socks) sort by letter.
+const SIZE_LETTERS = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+function sizeRank(size) {
+  const t = String(size || "").trim().toUpperCase().split(/\s+/);
+  const li = SIZE_LETTERS.indexOf(t[0]);
+  if (li < 0) return 1000;
+  const group = t[1] === "ADULT" ? 1 : 0;
+  return group * 20 + li;
+}
+const sortMerch = (rows) => [...rows].sort((a, b) => String(a.item).localeCompare(String(b.item)) || sizeRank(a.size) - sizeRank(b.size) || String(a.size).localeCompare(String(b.size)));
 
 function squareCropResize(file, size = 400) {
   return new Promise((resolve, reject) => {
@@ -136,7 +146,7 @@ function downloadCSV(filename, rows) {
 }
 
 /* --------------------------------- Styling -------------------------------- */
-const APP_VERSION = "4.2.0";
+const APP_VERSION = "4.2.2";
 const APP_DATE = "7 Dec 2026";
 const FONT_STACK = "'FC Barcelona','Segoe UI',system-ui,-apple-system,Arial,sans-serif";
 
@@ -545,7 +555,7 @@ function ClubApp({ user }) {
         supabase.from("locations").select("*").order("sort_order"),
       ]);
       for (const r of [pa, pl, pk, en, me, pr, loc]) if (r.error) throw r.error;
-      setParents(pa.data); setPlayers(pl.data); setPackages(pk.data); setEnrollments(en.data); setMerch(me.data); setProfiles(pr.data);
+      setParents(pa.data); setPlayers(pl.data); setPackages(pk.data); setEnrollments(en.data); setMerch(sortMerch(me.data || [])); setProfiles(pr.data);
       setLocations(loc.data);
       setMyProfile(myPr.data || null);
       setError(null);
@@ -2302,7 +2312,7 @@ function AddProductModal({ onClose, onSave }) {
       <input type="number" className="bam-input" style={{ marginBottom: 12 }} value={price} onChange={(e) => setPrice(e.target.value)} />
       <label className="bam-label">Sizes</label>
       <select className="bam-input" style={{ marginBottom: 10 }} value={sizeMode} onChange={(e) => setSizeMode(e.target.value)}>
-        <option value="standard">Standard apparel sizes (XS to XL, Kids &amp; Adult)</option>
+        <option value="standard">Standard apparel sizes (XS to XL, Kids and Adult)</option>
         <option value="socks">Sock sizes (S, M, L, XL)</option>
         <option value="onesize">One size</option>
         <option value="custom">Custom (comma-separated)</option>
