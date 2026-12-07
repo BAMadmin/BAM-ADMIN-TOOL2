@@ -10,9 +10,10 @@ import { HELP_SECTIONS, HELP_GLOSSARY, HELP_KEYWORDS } from "./helpContent";
 
 /* --------------------------------- Helpers -------------------------------- */
 function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
-const todayStr = () => new Date().toISOString().slice(0, 10);
-const addDays = (dateStr, days) => { const d = new Date(dateStr + "T00:00:00"); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10); };
-const addMonths = (dateStr, months) => { const d = new Date(dateStr + "T00:00:00"); d.setMonth(d.getMonth() + months); return d.toISOString().slice(0, 10); };
+const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const todayStr = () => ymd(new Date());
+const addDays = (dateStr, days) => { const d = new Date(dateStr + "T00:00:00"); d.setDate(d.getDate() + days); return ymd(d); };
+const addMonths = (dateStr, months) => { const d = new Date(dateStr + "T00:00:00"); d.setMonth(d.getMonth() + months); return ymd(d); };
 // Next unpaid installment's due date, relative to the enrollment's own start date — works for
 // any package with more than one term (Performance Quarterly/Semi Annual, and Season plans).
 function nextDueInfo(enr) {
@@ -111,48 +112,133 @@ function downloadCSV(filename, rows) {
 }
 
 /* --------------------------------- Styling -------------------------------- */
+const APP_VERSION = "4.0.0";
+const APP_DATE = "7 Dec 2026";
+const FONT_STACK = "'FC Barcelona','Segoe UI',system-ui,-apple-system,Arial,sans-serif";
+
 const Style = () => (
   <style>{`
-    @import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@400;500;600;700;800&display=swap');
+    @font-face { font-family:'FC Barcelona'; src:url('/fonts/FCBARCELONA-Light.otf') format('opentype'); font-weight:300; font-display:swap; }
+    @font-face { font-family:'FC Barcelona'; src:url('/fonts/FCBARCELONA-Regular.otf') format('opentype'); font-weight:400; font-display:swap; }
+    @font-face { font-family:'FC Barcelona'; src:url('/fonts/FCBARCELONA-Semibold.otf') format('opentype'); font-weight:500 600; font-display:swap; }
+    @font-face { font-family:'FC Barcelona'; src:url('/fonts/FCBARCELONA-Bold.otf') format('opentype'); font-weight:700 800; font-display:swap; }
     * { box-sizing: border-box; }
     body { margin: 0; }
-    .bam-root { --navy:#181733; --maroon:#8D1A17; --blue:#154284; --red:#CF122D; --yellow:#FDC52C; --white:#FFFFFF; --black:#000000;
-      --ink:#181733; --muted:#6B6B78; --line:#E7E7EE; --bg:#F7F7FA;
-      font-family:'Inter',sans-serif; color:var(--ink); background:var(--bg); min-height:100vh; }
-    .bam-display { font-family:'Archivo Black', sans-serif; letter-spacing:.01em; }
+    .bam-root { --navy:#181733; --maroon:#CF122D; --blue:#154284; --red:#CF122D; --yellow:#FDC52C; --white:#FFFFFF; --black:#000000;
+      --ink:#181733; --muted:#666982; --line:#E4E6F0; --bg:#F5F6FA; --used:#DADCE9; --side-w:232px; --rail-w:64px;
+      font-family:${FONT_STACK}; font-size:13.5px; font-weight:400; color:var(--ink); background:var(--bg); min-height:100vh; }
+    .bam-root button, .bam-root input, .bam-root select, .bam-root textarea { font-family:inherit; }
+    .bam-root h2, .bam-root h3 { font-weight:500; }
+    .bam-display { font-family:inherit; font-weight:500; letter-spacing:0; }
     .bam-scroll::-webkit-scrollbar { width:8px; height:8px; }
     .bam-scroll::-webkit-scrollbar-thumb { background:#D6D6E2; border-radius:8px; }
-    .bam-btn { display:inline-flex; align-items:center; gap:6px; padding:8px 14px; border-radius:6px; font-weight:600; font-size:14px; cursor:pointer; border:1px solid transparent; transition:all .15s ease; }
+    .bam-btn { display:inline-flex; align-items:center; gap:6px; padding:7px 13px; border-radius:8px; font-weight:500; font-size:13px; cursor:pointer; border:1px solid transparent; transition:all .15s ease; }
     .bam-btn:active { transform:scale(.97); }
     .bam-btn:disabled { opacity:.5; cursor:not-allowed; }
-    .bam-btn-primary { background:var(--maroon); color:var(--white); }
-    .bam-btn-primary:hover { background:#711310; }
+    .bam-btn-primary { background:var(--red); color:var(--white); }
+    .bam-btn-primary:hover { background:#A80F25; }
     .bam-btn-secondary { background:var(--blue); color:var(--white); }
     .bam-btn-secondary:hover { background:#103467; }
-    .bam-btn-ghost { background:transparent; color:var(--navy); border-color:var(--line); }
-    .bam-btn-ghost:hover { background:#EFEFF5; }
+    .bam-btn-ghost { background:#fff; color:var(--navy); border-color:var(--line); }
+    .bam-btn-ghost:hover { background:#EEF0F7; }
     .bam-btn-danger { background:#fff; color:var(--red); border-color:#F3C4CB; }
     .bam-btn-danger:hover { background:#FDEEF0; }
-    .bam-card { background:var(--white); border:1px solid var(--line); border-radius:10px; }
-    .bam-input { width:100%; border:1px solid #DADAE4; border-radius:6px; padding:8px 10px; font-size:14px; font-family:'Inter',sans-serif; background:#fff; color:var(--ink); }
+    .bam-card { background:var(--white); border:1px solid var(--line); border-radius:12px; }
+    .bam-input { width:100%; border:1px solid #D8DBE8; border-radius:8px; padding:7px 10px; font-size:13.5px; background:#fff; color:var(--ink); }
     .bam-input:focus { outline:2px solid var(--blue); outline-offset:1px; border-color:var(--blue); }
-    .bam-label { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px; display:block; }
-    .bam-nav-item { display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:6px; font-weight:600; font-size:14px; cursor:pointer; color:#C7C7DA; }
-    .bam-nav-item:hover { background:#232150; }
-    .bam-nav-item.active { background:var(--yellow); color:var(--navy); }
-    .bam-badge { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:4px; font-size:12px; font-weight:700; }
+    .bam-label { font-size:12px; font-weight:500; color:var(--muted); margin-bottom:4px; display:block; }
+    .bam-badge { display:inline-flex; align-items:center; gap:4px; padding:2px 9px; border-radius:20px; font-size:11.5px; font-weight:500; }
     .bam-modal-overlay { position:fixed; inset:0; background:rgba(24,23,51,0.55); display:flex; align-items:center; justify-content:center; z-index:50; padding:16px; }
-    .bam-table th { text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); font-weight:700; padding:8px 12px; border-bottom:2px solid var(--navy); }
-    .bam-table td { padding:9px 12px; font-size:14px; border-bottom:1px solid var(--line); }
-    .bam-table tr:hover td { background:#F9F9FC; }
-    .bam-day { border:1px solid var(--line); border-radius:6px; min-height:74px; padding:6px; cursor:pointer; background:#fff; transition:all .12s ease; }
+    .bam-table th { text-align:left; font-size:12.5px; color:var(--muted); font-weight:500; padding:9px 12px; border-bottom:1px solid var(--line); white-space:nowrap; }
+    .bam-table td { padding:9px 12px; font-size:13.5px; border-bottom:1px solid var(--line); }
+    .bam-table tr:hover td { background:#F9FAFD; }
+    .bam-day { border:1px solid var(--line); border-radius:8px; min-height:74px; padding:6px; cursor:pointer; background:#fff; transition:all .12s ease; }
     .bam-day:hover { border-color:var(--blue); box-shadow:0 0 0 2px #DCE6F5; }
-    .bam-day.today { border-color:var(--maroon); border-width:2px; }
-    .bam-lowstock { color:var(--red); font-weight:700; }
+    .bam-day.today { border-color:var(--red); border-width:2px; }
+    .bam-lowstock { color:var(--red); font-weight:500; }
+
+    /* Sidebar */
+    .bam-side { width:var(--side-w); flex:none; background:linear-gradient(180deg,#181733 0%,#18285a 62%,#154284 100%); color:#fff; display:flex; flex-direction:column; padding:18px 12px 12px; position:sticky; top:0; height:100vh; transition:width .2s ease; overflow:hidden; }
+    .bam-brand { padding:0 2px 16px; border-bottom:1px solid var(--red); margin-bottom:12px; display:flex; flex-direction:column; gap:18px; min-height:64px; }
+    .bam-lockup { display:flex; align-items:center; gap:12px; width:100%; }
+    .bam-lockup img.full { height:37px; display:block; flex:none; }
+    .bam-lockup .city { font-weight:500; font-size:15px; letter-spacing:.1em; color:var(--yellow); }
+    .bam-lockup img.crest { height:30px; display:none; }
+    .bam-product { font-weight:700; font-size:11.5px; letter-spacing:.18em; color:#fff; padding-left:2px; white-space:nowrap; }
+    .bam-nav { display:flex; flex-direction:column; gap:2px; flex:1; overflow-y:auto; scrollbar-width:none; }
+    .bam-nav::-webkit-scrollbar { display:none; }
+    .bam-nav-item { display:flex; align-items:center; gap:11px; padding:8px 10px; border-radius:8px; font-size:13.5px; color:#C7CDE8; cursor:pointer; position:relative; white-space:nowrap; }
+    .bam-nav-item:hover { background:rgba(255,255,255,.07); color:#fff; }
+    .bam-nav-item.active { background:rgba(255,255,255,.11); color:#fff; font-weight:500; }
+    .bam-nav-item.active::before { content:""; position:absolute; left:-12px; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:var(--yellow); }
+    .bam-side-foot { padding-top:8px; display:flex; flex-direction:column; gap:6px; }
+    .bam-toggle { display:flex; align-items:center; gap:11px; padding:8px 10px; font-size:13px; border:0; background:transparent; color:#AEBBE0; border-radius:8px; white-space:nowrap; cursor:pointer; }
+    .bam-toggle:hover { background:rgba(255,255,255,.07); color:#fff; }
+    .bam-toggle svg { transition:transform .2s; }
+    .bam-who { border-top:1px solid var(--red); margin-top:8px; padding:12px 10px 4px; display:flex; align-items:center; gap:10px; white-space:nowrap; margin-bottom:22px; }
+    .bam-who .dot { width:28px; height:28px; border-radius:50%; background:rgba(255,255,255,.14); display:grid; place-items:center; font-weight:500; font-size:13px; flex:none; }
+    .bam-who .txt { min-width:0; }
+    .bam-who .txt b { display:block; font-weight:500; font-size:13px; color:#fff; overflow:hidden; text-overflow:ellipsis; }
+    .bam-who .txt button { background:none; border:0; padding:0; color:#AEBBE0; font-size:11.5px; cursor:pointer; text-align:left; }
+    .bam-who .txt button:hover { color:#fff; text-decoration:underline; }
+    .bam-ver { font-size:10.5px; color:#8E9BC4; padding:0 10px; white-space:nowrap; }
+    .bam-root.collapsed .bam-side { width:var(--rail-w); }
+    .bam-root.collapsed .bam-lockup img.full, .bam-root.collapsed .bam-lockup .city, .bam-root.collapsed .bam-product, .bam-root.collapsed .bam-label-txt, .bam-root.collapsed .bam-who .txt { display:none; }
+    .bam-root.collapsed .bam-lockup { justify-content:center; }
+    .bam-root.collapsed .bam-lockup img.crest { display:block; }
+    .bam-root.collapsed .bam-brand { padding:0 0 20px; align-items:center; }
+    .bam-root.collapsed .bam-nav-item { justify-content:center; padding:9px 0; }
+    .bam-root.collapsed .bam-toggle { justify-content:center; padding:9px 0; }
+    .bam-root.collapsed .bam-toggle svg { transform:rotate(180deg); }
+    .bam-root.collapsed .bam-who { justify-content:center; padding:12px 0 4px; }
+    .bam-root.collapsed .bam-ver { text-align:center; padding:2px 0 0; }
+    @media (max-width:1000px) { .bam-toggle { display:none; } }
+    @media (prefers-reduced-motion:reduce) { .bam-side, .bam-toggle svg { transition:none; } }
+
+    /* Dashboard */
+    .bam-kpis { margin-bottom:26px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); background:#fff; border:1px solid var(--line); border-radius:12px; }
+    .bam-kpi { padding:16px 20px; border-right:1px solid var(--line); min-width:0; }
+    .bam-kpi:last-child { border-right:0; }
+    .bam-kpi .k { color:var(--muted); font-size:13px; }
+    .bam-kpi .v { font-weight:500; font-size:25px; line-height:1.15; margin-top:4px; font-variant-numeric:tabular-nums; }
+    .bam-kpi .s { color:var(--muted); font-size:12.5px; margin-top:4px; }
+    .bam-kpi .s b { color:var(--ink); font-weight:500; }
+    .bam-h { font-weight:500; font-size:15px; margin:0 0 4px; }
+    .bam-sub { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
+    .bam-sec { margin-bottom:26px; }
+    .bam-chip { display:inline-block; font-size:11.5px; font-weight:500; padding:2px 10px; border-radius:20px; white-space:nowrap; }
+    .bam-chip.y { background:var(--yellow); color:#3A2D00; } .bam-chip.r { background:#FBE0E4; color:#8D1A17; } .bam-chip.b { background:#E1E9F7; color:var(--blue); } .bam-chip.g { background:#E6E7EE; color:#454766; }
+    .bam-stripes { display:flex; gap:3px; align-items:flex-end; }
+    .bam-stripes i { display:block; width:5px; height:19px; border-radius:1.5px; background:var(--used); }
+    .bam-stripes i.a { background:var(--blue); } .bam-stripes i.b { background:var(--red); }
+    .bam-bar { display:inline-block; width:90px; height:8px; border-radius:4px; background:var(--used); vertical-align:middle; overflow:hidden; }
+    .bam-bar i { display:block; height:100%; background:linear-gradient(90deg,var(--blue),var(--red)); }
+    .bam-three { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr)); gap:14px; }
+    .bam-fu { padding:14px 16px; min-width:0; }
+    .bam-fu h4 { margin:0 0 2px; font-weight:500; font-size:13.5px; }
+    .bam-fu .d { color:var(--muted); font-size:12px; margin-bottom:8px; }
+    .bam-fu-row { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid var(--line); font-size:13px; }
+    .bam-fu-row span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+    .bam-wk { min-width:640px; padding:6px 18px 10px; }
+    .bam-wk-row { display:grid; grid-template-columns:150px repeat(7,1fr) 56px; align-items:end; gap:6px; padding:8px 0; border-top:1px solid var(--line); }
+    .bam-wk-row.head { border-top:0; align-items:center; color:var(--muted); font-size:12px; padding-bottom:4px; }
+    .bam-wk-name { display:flex; align-items:center; gap:8px; font-weight:500; align-self:center; }
+    .bam-wk-name i { width:9px; height:9px; border-radius:50%; flex:none; }
+    .bam-wk-cell { display:flex; flex-direction:column; align-items:center; gap:3px; text-align:center; }
+    .bam-wk-n { font-size:12px; color:var(--muted); height:15px; font-variant-numeric:tabular-nums; }
+    .bam-wk-track { width:16px; height:34px; display:flex; align-items:flex-end; background:#F0F1F7; border-radius:3px; overflow:hidden; }
+    .bam-wk-track i { display:block; width:100%; }
+    .bam-wk-sum { text-align:right; font-weight:500; align-self:center; font-variant-numeric:tabular-nums; }
+    .bam-key-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:22px; }
+    .bam-key-t { font-weight:500; font-size:13px; margin-bottom:6px; }
+    .bam-key-i { display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--muted); padding:4px 0; }
+    .bam-key-i > * { flex:none; }
+    .bam-key-i .sw { width:11px; height:11px; border-radius:3px; }
+    @media (max-width:700px) { .bam-kpi { border-right:0; border-bottom:1px solid var(--line); } .bam-kpi:last-child { border-bottom:0; } }
   `}</style>
 );
 
-const AVATAR_COLORS = ["#154284", "#8D1A17", "#1C7293", "#7A3B8A", "#B7791F", "#3B7A5A"];
+const AVATAR_COLORS = ["#154284", "#CF122D", "#18285a", "#181733", "#666982", "#2F5FA8"];
 function avatarColorFor(name) {
   const sum = (name || "").split("").reduce((s, ch) => s + ch.charCodeAt(0), 0);
   return AVATAR_COLORS[sum % AVATAR_COLORS.length];
@@ -165,7 +251,7 @@ function Avatar({ player, size = 32 }) {
     return <img src={player.photo_url} alt="" style={{ width: size, height: size, borderRadius: "50%", objectFit: "cover", flexShrink: 0, border: "1px solid var(--line)" }} />;
   }
   return (
-    <div style={{ width: size, height: size, borderRadius: "50%", background: avatarColorFor(player?.name), color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.38, fontWeight: 700, flexShrink: 0, fontFamily: "Inter,sans-serif" }}>
+    <div style={{ width: size, height: size, borderRadius: "50%", background: avatarColorFor(player?.name), color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: size * 0.38, fontWeight: 700, flexShrink: 0, fontFamily: "inherit" }}>
       {initialsFor(player?.name) || "?"}
     </div>
   );
@@ -233,10 +319,8 @@ function AuthScreen() {
       <Style />
       <div className="bam-card" style={{ width: 340, padding: 26 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 18 }}>
-          <div style={{ width: 30, height: 30, background: "var(--maroon)", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <span className="bam-display" style={{ color: "#fff", fontSize: 13 }}>B</span>
-          </div>
-          <span className="bam-display" style={{ fontSize: 14, color: "var(--navy)" }}>BAM ADMIN TOOL</span>
+          <img src="/logos/bam-crest.png" alt="" style={{ height: 34 }} />
+          <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".16em", color: "var(--navy)" }}>BAM ADMIN TOOL</span>
         </div>
         <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
           <button type="button" className="bam-btn" style={{ flex: 1, justifyContent: "center", background: mode === "signin" ? "var(--navy)" : "#fff", color: mode === "signin" ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }} onClick={() => { setMode("signin"); setError(""); }}>Sign In</button>
@@ -298,6 +382,17 @@ export default function App() {
 /* ==================================================================== */
 function ClubApp({ user }) {
   const [tab, setTab] = useState("dashboard");
+  const [wantCollapsed, setWantCollapsed] = useState(() => { try { return localStorage.getItem("bam_side_collapsed") === "1"; } catch (e) { return false; } });
+  const [narrow, setNarrow] = useState(() => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width:1000px)").matches : false));
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia("(max-width:1000px)");
+    const on = (e) => setNarrow(e.matches);
+    mq.addEventListener ? mq.addEventListener("change", on) : mq.addListener(on);
+    return () => { mq.removeEventListener ? mq.removeEventListener("change", on) : mq.removeListener(on); };
+  }, []);
+  const toggleSide = () => setWantCollapsed((v) => { const nv = !v; try { localStorage.setItem("bam_side_collapsed", nv ? "1" : "0"); } catch (e) {} return nv; });
+  const collapsed = narrow || wantCollapsed;
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
   const [parents, setParents] = useState([]);
@@ -604,33 +699,43 @@ function ClubApp({ user }) {
   ];
 
   return (
-    <div className="bam-root" style={{ display: "flex", minHeight: "100vh" }}>
+    <div className={"bam-root" + (collapsed ? " collapsed" : "")} style={{ display: "flex", minHeight: "100vh" }}>
       <Style />
-      <div style={{ width: 208, background: "var(--navy)", padding: "18px 12px", display: "flex", flexDirection: "column", gap: 4, flexShrink: 0 }}>
-        <div style={{ padding: "2px 8px 20px" }}>
-          <div style={{ width: 34, height: 34, background: "var(--maroon)", borderRadius: 6, marginBottom: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <span className="bam-display" style={{ color: "#fff", fontSize: 14 }}>B</span>
+      <aside className="bam-side">
+        <div className="bam-brand">
+          <div className="bam-lockup">
+            <img className="full" src="/logos/bam-logo-horizontal-white.png" alt="Barça Academy" />
+            <span className="city">MANILA</span>
+            <img className="crest" src="/logos/bam-crest.png" alt="Barça Academy Manila" />
           </div>
-          <div className="bam-display" style={{ color: "#fff", fontSize: 15, lineHeight: 1.15 }}>BAM ADMIN<br />TOOL</div>
-          <div style={{ color: "#8484A0", fontSize: 11, marginTop: 6 }}>{fmtDate(todayStr())}</div>
+          <div className="bam-product">BAM ADMIN TOOL</div>
         </div>
-        {NAV.map((n) => (
-          <div key={n.id} className={"bam-nav-item" + (tab === n.id ? " active" : "")} onClick={() => setTab(n.id)}>
-            <n.icon size={16} /> {n.label}
-          </div>
-        ))}
-        <div style={{ marginTop: "auto", padding: "10px" }}>
-          <div style={{ color: "#C7C7DA", fontSize: 13, fontWeight: 600, marginBottom: 8 }}>{myProfile?.username || user.email}</div>
-          <button className="bam-btn" style={{ width: "100%", justifyContent: "center", background: "transparent", color: "#C7C7DA", border: "1px solid #2E2C5C" }} onClick={() => supabase.auth.signOut()}>
-            <LogOut size={13} /> Sign out
+        <nav className="bam-nav">
+          {NAV.map((n) => (
+            <div key={n.id} title={n.label} className={"bam-nav-item" + (tab === n.id ? " active" : "")} onClick={() => setTab(n.id)}>
+              <n.icon size={17} strokeWidth={1.6} /> <span className="bam-label-txt">{n.label}</span>
+            </div>
+          ))}
+        </nav>
+        <div className="bam-side-foot">
+          <button className="bam-toggle" onClick={toggleSide} title={collapsed ? "Expand menu" : "Collapse menu"}>
+            <ChevronLeft size={17} strokeWidth={1.6} /> <span className="bam-label-txt">Collapse menu</span>
           </button>
+          <div className="bam-who">
+            <div className="dot">{(myProfile?.username || user.email || "?").slice(0, 1).toUpperCase()}</div>
+            <div className="txt">
+              <b>{myProfile?.username || user.email}</b>
+              <button onClick={() => supabase.auth.signOut()}>Sign out</button>
+            </div>
+          </div>
+          <div className="bam-ver">{collapsed ? "v" + APP_VERSION.split(".").slice(0, 2).join(".") : "BAM ADMIN Tool v" + APP_VERSION + ", " + APP_DATE}</div>
         </div>
-      </div>
+      </aside>
 
-      <div className="bam-scroll" style={{ flex: 1, padding: 24, overflowY: "auto", background: "var(--bg)" }}>
+      <div className="bam-scroll" style={{ flex: 1, minWidth: 0, padding: "26px 30px", overflowY: "auto", background: "var(--bg)" }}>
         {error && <div className="bam-badge" style={{ background: "#FDEEF0", color: "var(--red)", marginBottom: 12 }}><AlertTriangle size={12} /> {error}</div>}
 
-        {tab === "dashboard" && <Dashboard players={players} parents={parents} enrollments={enrollments} merch={merch} packages={packages} user={user} />}
+        {tab === "dashboard" && <Dashboard players={players} parents={parents} enrollments={enrollments} merch={merch} packages={packages} locations={locations} user={user} onGoto={setTab} onAddPlayer={() => setPlayerModal({})} />}
         {tab === "players" && (
           <PlayersTab players={players} enrollments={enrollments} packages={packages} parentById={parentById}
             search={search} setSearch={setSearch}
@@ -668,112 +773,247 @@ function ClubApp({ user }) {
 }
 
 /* -------------------------------- Dashboard -------------------------------- */
-function Dashboard({ players, parents, enrollments, merch, packages, user }) {
+function Stripes({ credits, remaining }) {
+  if (credits === null || credits === undefined) return <span style={{ color: "var(--muted)", fontSize: 12.5 }}>Unlimited</span>;
+  if (credits > 15) {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+        <span className="bam-bar"><i style={{ width: Math.max(0, Math.min(100, (remaining / credits) * 100)) + "%" }} /></span>
+        <span style={{ fontSize: 12, color: "var(--muted)" }}>{remaining} of {credits}</span>
+      </span>
+    );
+  }
+  return (
+    <span className="bam-stripes" title={`${remaining} of ${credits} credits left`}>
+      {Array.from({ length: credits }).map((_, i) => <i key={i} className={i < remaining ? (i % 2 ? "b" : "a") : ""} />)}
+    </span>
+  );
+}
+
+function packageTypeOf(enr) {
+  const n = (enr.package_name || "").toLowerCase();
+  if (n.includes("flex")) return "flexible";
+  if (n.includes("unlimited") || n.includes("scholar")) return "unlimited";
+  if (n.includes("performance")) return "performance";
+  return null;
+}
+
+function Dashboard({ players, parents, enrollments, merch, packages, locations, user, onGoto, onAddPlayer }) {
   const [revToday, setRevToday] = useState({ merch: 0, enrollment: 0, match: 0 });
   const [revMonth, setRevMonth] = useState({ merch: 0, enrollment: 0, match: 0 });
+  const [weekRows, setWeekRows] = useState([]);
   const today = todayStr();
   const thisMonth = today.slice(0, 7);
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
 
   useEffect(() => {
     (async () => {
-      const [payToday, saleToday, matchToday, payMonth, saleMonth, matchMonth] = await Promise.all([
+      const [payToday, saleToday, matchToday, payMonth, saleMonth, matchMonth, att] = await Promise.all([
         supabase.from("payment_log").select("amount").gte("created_at", today).lt("created_at", addDays(today, 1)),
         supabase.from("sales").select("total").eq("date", today),
         supabase.from("match_payments").select("amount, discount").eq("date", today),
         supabase.from("payment_log").select("amount").gte("created_at", thisMonth + "-01"),
         supabase.from("sales").select("total").gte("date", thisMonth + "-01"),
         supabase.from("match_payments").select("amount, discount").gte("date", thisMonth + "-01"),
+        supabase.from("attendance").select("player_id, date, session_type, location_id").gte("date", addDays(today, -6)).lte("date", today),
       ]);
       const sum = (r, key) => (r.data || []).reduce((s, x) => s + Number(x[key] || 0), 0);
       const matchNet = (r) => (r.data || []).reduce((s, x) => s + Math.max(0, Number(x.amount || 0) - Number(x.discount || 0)), 0);
       setRevToday({ merch: sum(saleToday, "total"), enrollment: sum(payToday, "amount"), match: matchNet(matchToday) });
       setRevMonth({ merch: sum(saleMonth, "total"), enrollment: sum(payMonth, "amount"), match: matchNet(matchMonth) });
+      setWeekRows(att.data || []);
     })();
   }, []);
 
+  const activeEnrs = enrollments.filter((e) => enrollmentStatus(e, today) === "active" && e.start_date <= today);
   const activeCount = players.filter((p) => activeEnrollmentFor(enrollments, p.id, today)).length;
-  const expiringSoon = enrollments.filter((e) => enrollmentStatus(e, today) === "active" && (daysBetween(today, e.expiry_date) <= 7 || (e.credits !== null && e.credits_remaining <= 2)));
   const lowStock = merch.filter((m) => m.stock <= 3);
+  const playerName = (id) => (players.find((p) => p.id === id) || {}).name || "Unknown player";
+  const pkgCategory = (e) => (packages.find((p) => p.id === e.package_id) || {}).category;
+  const isNonCamp = (e) => !["camp", "special_program"].includes(pkgCategory(e));
+
+  // Players enrolled by package type (a player counts once per type)
+  const enrolledBy = { performance: new Set(), unlimited: new Set(), flexible: new Set() };
+  activeEnrs.forEach((e) => { const t = packageTypeOf(e); if (t) enrolledBy[t].add(e.player_id); });
+  const enrolledTotal = enrolledBy.performance.size + enrolledBy.unlimited.size + enrolledBy.flexible.size;
+  const pct = (n) => (enrolledTotal ? Math.round((n / enrolledTotal) * 100) + "%" : "0%");
+
+  // Follow-ups
+  const inMonth = (e) => (e.expiry_date || "").slice(0, 7) === thisMonth;
+  const creditsExpiring = activeEnrs.filter((e) => packageTypeOf(e) === "flexible" && e.credits !== null && e.credits_remaining > 0 && inMonth(e) && isNonCamp(e));
+  const packagesExpiring = activeEnrs.filter((e) => ["performance", "unlimited"].includes(packageTypeOf(e)) && inMonth(e) && isNonCamp(e));
+  const lowCredits = activeEnrs.filter((e) => e.credits !== null && e.credits_remaining >= 1 && e.credits_remaining <= 5 && isNonCamp(e)).sort((a, b) => a.credits_remaining - b.credits_remaining);
 
   const paymentsDueSoon = enrollments
     .map((e) => ({ e, due: nextDueInfo(e) }))
     .filter(({ e, due }) => due && enrollmentStatus(e, today) !== "expired" && daysBetween(today, due.dueDate) <= 30)
     .sort((a, b) => a.due.dueDate.localeCompare(b.due.dueDate));
 
-  const stat = (label, value, icon, color) => (
-    <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 190 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 8 }}>
-        <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>{label}</div>
-        <div style={{ background: color, borderRadius: 6, padding: 6, display: "flex" }}>{icon}</div>
-      </div>
-      <div className="bam-display" style={{ fontSize: 22, marginBottom: 6 }}>{fmtMoney(value.merch + value.enrollment + value.match)}</div>
-      <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.6 }}>
-        Merch {fmtMoney(value.merch)} · Enrollment {fmtMoney(value.enrollment)} · Match {fmtMoney(value.match)}
-      </div>
+  // Weekly attendance rows: one per enabled training location, then match day
+  const enabledLocs = (locations || []).filter((l) => l.enabled !== false);
+  const trainingRows = weekRows.filter((r) => r.session_type === "training");
+  const wkLines = enabledLocs.map((l) => ({ key: l.id, name: "Training " + l.name, color: "var(--blue)", rows: trainingRows.filter((r) => r.location_id === l.id) }));
+  const unplaced = trainingRows.filter((r) => !r.location_id || !enabledLocs.some((l) => l.id === r.location_id));
+  if (unplaced.length) wkLines.push({ key: "none", name: "Training (other)", color: "var(--blue)", rows: unplaced });
+  wkLines.push({ key: "match", name: "Match day", color: "var(--red)", rows: weekRows.filter((r) => r.session_type === "match") });
+  const wkCount = (line, d) => line.rows.filter((r) => r.date === d).length;
+  const wkMax = Math.max(1, ...wkLines.flatMap((l) => weekDays.map((d) => wkCount(l, d))));
+  const dayLabel = (d) => { const dt = new Date(d + "T00:00:00"); return dt.toLocaleDateString("en-US", { weekday: "short" }) + " " + dt.getDate(); };
+
+  const dateParts = new Date(today + "T00:00:00");
+  const longDate = dateParts.toLocaleDateString("en-US", { weekday: "long" }) + ", " + dateParts.getDate() + " " + dateParts.toLocaleDateString("en-US", { month: "long" }) + " " + dateParts.getFullYear();
+
+  const total = (v) => v.merch + v.enrollment + v.match;
+  const followCol = (title, desc, list, render, empty) => (
+    <div className="bam-card bam-fu">
+      <h4>{title} <span style={{ color: "var(--muted)", fontWeight: 400 }}>({list.length})</span></h4>
+      <div className="d">{desc}</div>
+      {list.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5, padding: "6px 0" }}>{empty}</div>}
+      {list.slice(0, 8).map((e) => (
+        <div key={e.id} className="bam-fu-row">
+          <span>{playerName(e.player_id)} <span style={{ color: "var(--muted)" }}>{render.sub(e)}</span></span>
+          <span style={{ flex: "none" }}>{render.right(e)}</span>
+        </div>
+      ))}
+      {list.length > 8 && <div style={{ fontSize: 12, color: "var(--muted)", paddingTop: 6 }}>and {list.length - 8} more</div>}
     </div>
   );
 
   return (
     <div>
-      <h2 className="bam-display" style={{ fontSize: 21, marginBottom: 4 }}>Dashboard</h2>
-      <p style={{ color: "var(--muted)", marginTop: 0, marginBottom: 18 }}>{fmtDate(today)}</p>
-      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginBottom: 20 }}>
-        <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 150 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-            <div><div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600, marginBottom: 6 }}>Total Players</div><div className="bam-display" style={{ fontSize: 24 }}>{players.length}</div></div>
-            <div style={{ background: "var(--navy)", borderRadius: 6, padding: 8, display: "flex" }}><Users size={16} color="#fff" /></div>
-          </div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10, marginBottom: 20 }}>
+        <div>
+          <h2 style={{ fontSize: 24, fontWeight: 500, margin: 0 }}>Dashboard</h2>
+          <div style={{ color: "var(--muted)", marginTop: 2 }}>{longDate}</div>
         </div>
-        <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 150 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
-            <div><div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600, marginBottom: 6 }}>Active Packages</div><div className="bam-display" style={{ fontSize: 24 }}>{activeCount}</div></div>
-            <div style={{ background: "var(--blue)", borderRadius: 6, padding: 8, display: "flex" }}><ShieldCheck size={16} color="#fff" /></div>
-          </div>
-        </div>
-        {stat("Revenue Today", revToday, <Wallet size={16} color="#fff" />, "var(--maroon)")}
-        {stat("Revenue This Month", revMonth, <Receipt size={16} color="var(--navy)" />, "var(--yellow)")}
+        <button className="bam-btn bam-btn-primary" onClick={onAddPlayer}><Plus size={15} /> Add player</button>
       </div>
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-        <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 280 }}>
-          <h3 style={{ fontSize: 14, margin: "0 0 10px", display: "flex", alignItems: "center", gap: 6 }}><Clock size={15} /> Expiring or running low</h3>
-          {expiringSoon.length === 0 && <p style={{ color: "var(--muted)", fontSize: 13 }}>Nothing needs attention right now.</p>}
-          {expiringSoon.slice(0, 8).map((e) => {
-            const pl = players.find((p) => p.id === e.player_id);
-            return (
-              <div key={e.id} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
-                <span>{pl ? pl.name : "—"} <span style={{ color: "var(--muted)" }}>· {e.package_name}</span></span>
-                <span style={{ color: "var(--red)", fontWeight: 600 }}>{e.credits !== null ? `${e.credits_remaining} left` : `${daysBetween(today, e.expiry_date)}d left`}</span>
-              </div>
-            );
-          })}
+
+      <div className="bam-kpis">
+        <div className="bam-kpi">
+          <div className="k">Active players</div>
+          <div className="v">{activeCount}</div>
+          <div className="s">of <b>{players.length}</b> players on file</div>
         </div>
-        <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 280 }}>
-          <h3 style={{ fontSize: 14, margin: "0 0 10px", display: "flex", alignItems: "center", gap: 6 }}><CreditCard size={15} /> Payments due soon</h3>
-          {paymentsDueSoon.length === 0 && <p style={{ color: "var(--muted)", fontSize: 13 }}>No payments due in the next 30 days.</p>}
+        <div className="bam-kpi">
+          <div className="k">Revenue today</div>
+          <div className="v">{fmtMoney(total(revToday))}</div>
+          <div className="s">Enrollment <b>{fmtMoney(revToday.enrollment)}</b> · Merch <b>{fmtMoney(revToday.merch)}</b></div>
+        </div>
+        <div className="bam-kpi">
+          <div className="k">Revenue this month</div>
+          <div className="v">{fmtMoney(total(revMonth))}</div>
+          <div className="s">Enrollment <b>{fmtMoney(revMonth.enrollment)}</b> · Merch <b>{fmtMoney(revMonth.merch)}</b> · Match days <b>{fmtMoney(revMonth.match)}</b></div>
+        </div>
+      </div>
+
+      <div className="bam-sec">
+        <h3 className="bam-h">Players enrolled</h3>
+        <div className="bam-sub">Players with an active package, by package type.</div>
+        <div className="bam-kpis" style={{ marginBottom: 0 }}>
+          {[["Performance package", "performance"], ["Unlimited package", "unlimited"], ["Flexible package", "flexible"]].map(([label, key]) => (
+            <div className="bam-kpi" key={key}>
+              <div className="k">{label}</div>
+              <div className="v">{enrolledBy[key].size}</div>
+              <div className="s">{pct(enrolledBy[key].size)} of enrolled players</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="bam-sec">
+        <h3 className="bam-h">Packages to follow up</h3>
+        <div className="bam-sub">Players to contact about renewing or topping up.</div>
+        <div className="bam-three">
+          {followCol("Credits expiring this month", "Flexible packages that end this month with credits left", creditsExpiring,
+            { sub: (e) => "", right: (e) => <span style={{ color: "var(--muted)", fontSize: 12.5 }}>{e.credits_remaining} left · ends {fmtDate(e.expiry_date)}</span> }, "No flexible credits expiring this month.")}
+          {followCol("Packages expiring this month", "Performance and Unlimited packages ending this month", packagesExpiring,
+            { sub: (e) => "· " + e.package_name, right: (e) => <span style={{ color: "var(--muted)", fontSize: 12.5 }}>ends {fmtDate(e.expiry_date)}</span> }, "No packages expiring this month.")}
+          {followCol("5 or fewer credits left", "Active packages running low on sessions", lowCredits,
+            { sub: (e) => "", right: (e) => <Stripes credits={e.credits} remaining={e.credits_remaining} /> }, "Nobody is running low on credits.")}
+        </div>
+      </div>
+
+      <div className="bam-sec">
+        <h3 className="bam-h">Attendance, last 7 days</h3>
+        <div className="bam-sub">Players marked present per day, by location.</div>
+        <div className="bam-card" style={{ overflowX: "auto" }}>
+          <div className="bam-wk">
+            <div className="bam-wk-row head">
+              <div />
+              {weekDays.map((d) => <div key={d} style={{ textAlign: "center", color: d === today ? "var(--ink)" : undefined, fontWeight: d === today ? 500 : 400 }}>{dayLabel(d)}</div>)}
+              <div className="bam-wk-sum">Total</div>
+            </div>
+            {wkLines.map((l) => {
+              const counts = weekDays.map((d) => wkCount(l, d));
+              return (
+                <div className="bam-wk-row" key={l.key}>
+                  <div className="bam-wk-name"><i style={{ background: l.color }} />{l.name}</div>
+                  {counts.map((n, i) => (
+                    <div className="bam-wk-cell" key={i}>
+                      <div className="bam-wk-n">{n || ""}</div>
+                      <div className="bam-wk-track"><i style={{ height: n ? Math.max(8, (n / wkMax) * 100) + "%" : 0, background: l.color }} /></div>
+                    </div>
+                  ))}
+                  <div className="bam-wk-sum">{counts.reduce((a, b) => a + b, 0)}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="bam-three bam-sec" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(320px,100%),1fr))" }}>
+        <div className="bam-card bam-fu">
+          <h4>Payments due soon</h4>
+          <div className="d">Instalments due in the next 30 days</div>
+          {paymentsDueSoon.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5, padding: "6px 0" }}>No payments due in the next 30 days.</div>}
           {paymentsDueSoon.slice(0, 8).map(({ e, due }) => {
-            const pl = players.find((p) => p.id === e.player_id);
-            const daysUntil = daysBetween(today, due.dueDate);
-            const urgent = daysUntil <= 7;
+            const days = daysBetween(today, due.dueDate);
             return (
-              <div key={e.id} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
-                <span>{pl ? pl.name : "—"} <span style={{ color: "var(--muted)" }}>· term {due.termNumber} of {e.terms}, {fmtMoney(due.amount)}</span></span>
-                <span style={{ color: urgent ? "var(--red)" : "var(--maroon)", fontWeight: 600 }}>{daysUntil < 0 ? "overdue" : daysUntil === 0 ? "due today" : `due in ${daysUntil}d`}</span>
+              <div key={e.id} className="bam-fu-row">
+                <span>{playerName(e.player_id)} <span style={{ color: "var(--muted)" }}>· term {due.termNumber} of {e.terms}, {fmtMoney(due.amount)}</span></span>
+                <span className={"bam-chip " + (days <= 7 ? "r" : "y")}>{days < 0 ? "overdue" : days === 0 ? "due today" : `in ${days}d`}</span>
               </div>
             );
           })}
         </div>
-        <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 280 }}>
-          <h3 style={{ fontSize: 14, margin: "0 0 10px", display: "flex", alignItems: "center", gap: 6 }}><Boxes size={15} /> Low merchandise stock</h3>
-          {lowStock.length === 0 && <p style={{ color: "var(--muted)", fontSize: 13 }}>All items well stocked.</p>}
+        <div className="bam-card bam-fu">
+          <h4>Low merchandise stock</h4>
+          <div className="d">Items with 3 or fewer left</div>
+          {lowStock.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5, padding: "6px 0" }}>All items well stocked.</div>}
           {lowStock.slice(0, 8).map((m) => (
-            <div key={m.id} style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
+            <div key={m.id} className="bam-fu-row">
               <span>{m.item} <span style={{ color: "var(--muted)" }}>· {m.size}</span></span>
               <span className="bam-lowstock">{m.stock} left</span>
             </div>
           ))}
         </div>
       </div>
-      <div style={{ marginTop: 16, fontSize: 12, color: "#9494AA" }}>Parents on file: {parents.length}</div>
+
+      <div className="bam-card" style={{ padding: "16px 20px" }}>
+        <h3 className="bam-h" style={{ marginBottom: 10 }}>Legend</h3>
+        <div className="bam-key-grid">
+          <div>
+            <div className="bam-key-t">Session credits</div>
+            <div className="bam-key-i"><span className="bam-stripes"><i className="a" /><i className="b" /><i className="a" /><i /><i /></span>One stripe per credit. Blue and red are credits left, grey are used.</div>
+            <div className="bam-key-i"><span className="bam-bar"><i style={{ width: "60%" }} /></span>Packages over 15 credits show a bar and a count.</div>
+          </div>
+          <div>
+            <div className="bam-key-t">Player status</div>
+            <div className="bam-key-i"><span className="bam-chip b">Active</span>Package is valid and has credits.</div>
+            <div className="bam-key-i"><span className="bam-chip y">Follow up</span>Expiring soon or low on credits.</div>
+            <div className="bam-key-i"><span className="bam-chip g">Used up</span>No credits left.</div>
+            <div className="bam-key-i"><span className="bam-chip r">Expired</span>Past the end date.</div>
+          </div>
+          <div>
+            <div className="bam-key-t">Attendance colors</div>
+            <div className="bam-key-i"><i className="sw" style={{ background: "var(--blue)" }} />Training (all locations)</div>
+            <div className="bam-key-i"><i className="sw" style={{ background: "var(--red)" }} />Match day</div>
+          </div>
+        </div>
+      </div>
+      <div style={{ marginTop: 14, fontSize: 12, color: "var(--muted)" }}>Parents on file: {parents.length}</div>
     </div>
   );
 }
