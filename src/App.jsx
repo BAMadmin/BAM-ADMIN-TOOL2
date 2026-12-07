@@ -3,9 +3,10 @@ import {
   LayoutDashboard, Users, UserCircle2, CalendarDays, PackageSearch,
   Plus, X, Search, Pencil, Trash2, ChevronLeft, ChevronRight,
   CheckCircle2, Circle, AlertTriangle, CreditCard, Clock, ShieldCheck,
-  ShoppingBag, Boxes, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy
+  ShoppingBag, Boxes, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
+import { HELP_SECTIONS, HELP_GLOSSARY, HELP_KEYWORDS } from "./helpContent";
 
 /* --------------------------------- Helpers -------------------------------- */
 function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
@@ -311,6 +312,7 @@ function ClubApp({ user }) {
   const [playerModal, setPlayerModal] = useState(null);
   const [parentModal, setParentModal] = useState(null);
   const [enrollModal, setEnrollModal] = useState(null);
+  const [extendModal, setExtendModal] = useState(null);
   const [dayModal, setDayModal] = useState(null);
   const [merchModal, setMerchModal] = useState(null);
   const [stockModal, setStockModal] = useState(null);
@@ -477,6 +479,40 @@ function ClubApp({ user }) {
     await fetchCore();
   };
 
+  // Extend an enrollment's expiry date. Does NOT touch start_date / terms, so payment due dates stay as they were.
+  const extendEnrollment = async (enr, f) => {
+    let credits = enr.credits, remaining = enr.credits_remaining;
+    const free = Number(f.freeSessions) || 0;
+    if (f.type === "flexible" && free > 0 && credits !== null) { credits += free; remaining += free; }
+    // Retroactive credits: attach past "No package" attendance to this enrollment, oldest first, while credits last
+    let applied = 0;
+    const ids = [...(f.retroRecords || [])].sort((a, b) => a.date.localeCompare(b.date));
+    for (const r of ids) {
+      if (credits !== null && remaining <= 0) break;
+      const { error: aErr } = await supabase.from("attendance").update({ enrollment_id: enr.id }).eq("id", r.id);
+      if (aErr) { alert(aErr.message); break; }
+      if (credits !== null) remaining -= 1;
+      applied += 1;
+    }
+    const { error: eErr } = await supabase.from("enrollments").update({ expiry_date: f.newExpiry, credits, credits_remaining: remaining }).eq("id", enr.id);
+    if (eErr) { alert(eErr.message); return; }
+    const amount = f.paymentRequired ? Math.max(0, Number(f.amount) || 0) : 0;
+    const discount = f.paymentRequired ? Math.max(0, Number(f.discount) || 0) : 0;
+    await supabase.from("enrollment_extensions").insert({
+      enrollment_id: enr.id, player_id: enr.player_id, extension_type: f.type,
+      old_expiry_date: enr.expiry_date, new_expiry_date: f.newExpiry, free_sessions: f.type === "flexible" ? free : 0,
+      payment_required: !!f.paymentRequired, amount, discount, retro_applied: applied, note: f.note, created_by: user.id,
+    });
+    if (f.paymentRequired && amount - discount > 0) {
+      await supabase.from("payment_log").insert({
+        player_id: enr.player_id, enrollment_id: enr.id, package_name: enr.package_name,
+        amount: Math.max(0, amount - discount), discount, term_label: "Extension", created_by: user.id,
+      });
+    }
+    await fetchCore();
+    return applied;
+  };
+
   /* ---- merchandise / inventory ---- */
   const upsertMerch = async (sku) => {
     await supabase.from("merchandise").update({ item: sku.item, size: sku.size, price: sku.price, stock: sku.stock }).eq("id", sku.id);
@@ -564,6 +600,7 @@ function ClubApp({ user }) {
     { id: "sales", label: "Daily Sales", icon: Receipt },
     { id: "matchdays", label: "Match Days", icon: Trophy },
     { id: "revenue", label: "Enrollment", icon: Wallet },
+    { id: "help", label: "Help / Manual", icon: HelpCircle },
   ];
 
   return (
@@ -599,7 +636,7 @@ function ClubApp({ user }) {
             search={search} setSearch={setSearch}
             onAdd={() => setPlayerModal({})} onEdit={(p) => setPlayerModal(p)}
             onDelete={(id) => { if (confirm("Remove this player?")) deletePlayer(id); }}
-            onEnroll={(id) => setEnrollModal(id)} onPayTerm={payNextTerm} profileName={profileName} />
+            onEnroll={(id) => setEnrollModal(id)} onPayTerm={payNextTerm} onExtend={(enr) => setExtendModal(enr)} profileName={profileName} />
         )}
         {tab === "parents" && <ParentsTab parents={parents} players={players} onAdd={() => setParentModal({})} onEdit={(p) => setParentModal(p)} onDelete={deleteParent} />}
         {tab === "attendance" && <AttendanceTab players={players} enrollments={enrollments} packages={packages} locations={locations} user={user} onDataChanged={fetchCore} />}
@@ -610,11 +647,13 @@ function ClubApp({ user }) {
         {tab === "sales" && <SalesTab players={players} merch={merch} user={user} onSaleRecorded={fetchCore} />}
         {tab === "matchdays" && <MatchDaysTab players={players} user={user} />}
         {tab === "revenue" && <RevenueTab players={players} />}
+        {tab === "help" && <HelpTab />}
       </div>
 
       {playerModal && <PlayerModal player={playerModal} parents={parents} onClose={() => setPlayerModal(null)} onSave={async (p) => { await upsertPlayer(p); setPlayerModal(null); }} onNewParent={() => setParentModal({})} onUploadPhoto={uploadPlayerPhoto} />}
       {parentModal && <ParentModal parent={parentModal} onClose={() => setParentModal(null)} onSave={async (p) => { await upsertParent(p); setParentModal(null); }} />}
       {enrollModal && <EnrollModal player={playerById(enrollModal)} packages={packages} merch={merch} onClose={() => setEnrollModal(null)} onSave={async (pkgId, start, kit, options) => { await enrollPlayer(enrollModal, pkgId, start, kit, options); setEnrollModal(null); }} />}
+      {extendModal && <ExtendExpiryModal enr={extendModal} pkg={packages.find((p) => p.id === extendModal.package_id)} onClose={() => setExtendModal(null)} onSave={async (f) => { const n = await extendEnrollment(extendModal, f); setExtendModal(null); if (n) alert(`Extension saved. ${n} past attendance record(s) were credited to this package.`); }} />}
       {packageModal && <PackageModal pkg={packageModal} onClose={() => setPackageModal(null)} onSave={async (p) => { await upsertPackage(p); setPackageModal(null); }} />}
       {locationModal && <LocationModal loc={locationModal} onClose={() => setLocationModal(null)} onSave={async (l) => { await upsertLocation(l); setLocationModal(null); }} />}
       {merchModal && (
@@ -740,7 +779,7 @@ function Dashboard({ players, parents, enrollments, merch, packages, user }) {
 }
 
 /* --------------------------------- Players --------------------------------- */
-function PlayersTab({ players, enrollments, packages, parentById, search, setSearch, onAdd, onEdit, onDelete, onEnroll, onPayTerm, profileName }) {
+function PlayersTab({ players, enrollments, packages, parentById, search, setSearch, onAdd, onEdit, onDelete, onEnroll, onPayTerm, onExtend, profileName }) {
   const [expanded, setExpanded] = useState(null);
   const [reportPlayer, setReportPlayer] = useState(null);
   const [sortKey, setSortKey] = useState("name");
@@ -845,7 +884,7 @@ function PlayersTab({ players, enrollments, packages, parentById, search, setSea
                       </div>
                     </td>
                   </tr>
-                  {isOpen && <tr><td colSpan={8} style={{ background: "#F9F9FC" }}><PlayerDetail player={p} enrollments={enrollments.filter((e) => e.player_id === p.id)} packages={packages} onPayTerm={onPayTerm} profileName={profileName} /></td></tr>}
+                  {isOpen && <tr><td colSpan={8} style={{ background: "#F9F9FC" }}><PlayerDetail player={p} enrollments={enrollments.filter((e) => e.player_id === p.id)} packages={packages} onPayTerm={onPayTerm} onExtend={onExtend} profileName={profileName} /></td></tr>}
                 </React.Fragment>
               );
             })}
@@ -858,7 +897,15 @@ function PlayersTab({ players, enrollments, packages, parentById, search, setSea
   );
 }
 
-function PlayerDetail({ player, enrollments, packages, onPayTerm, profileName }) {
+function PlayerDetail({ player, enrollments, packages, onPayTerm, onExtend, profileName }) {
+  const [extensions, setExtensions] = useState([]);
+  const expiryKey = enrollments.map((e) => e.expiry_date + e.credits_remaining).join("|");
+  useEffect(() => {
+    (async () => {
+      const { data } = await supabase.from("enrollment_extensions").select("*").eq("player_id", player.id).order("created_at", { ascending: false });
+      setExtensions(data || []);
+    })();
+  }, [player.id, expiryKey]);
   const [recentAttendance, setRecentAttendance] = useState([]);
   const [loadingAtt, setLoadingAtt] = useState(true);
   const hist = [...enrollments].sort((a, b) => b.start_date.localeCompare(a.start_date));
@@ -887,6 +934,18 @@ function PlayerDetail({ player, enrollments, packages, onPayTerm, profileName })
               <div style={{ display: "flex", justifyContent: "space-between" }}><strong>{e.package_name}</strong><span style={{ color, fontWeight: 700, textTransform: "capitalize" }}>{status.replace("-", " ")}</span></div>
               <div style={{ color: "var(--muted)" }}>{fmtDate(e.start_date)} → {fmtDate(e.expiry_date)} · {e.credits !== null ? `${e.credits_remaining}/${e.credits} credits` : "Unlimited"}</div>
               <div style={{ color: "#9494AA", fontSize: 11 }}>Enrolled by {profileName(e.created_by)} · {fmtDateTime(e.created_at)}</div>
+              {(() => { const pk = packages.find((p) => p.id === e.package_id); return !(pk && (pk.category === "camp")) ? (
+                <div style={{ marginTop: 4 }}><button className="bam-btn bam-btn-ghost" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => onExtend(e)}>Extend expiry</button></div>
+              ) : null; })()}
+              {extensions.filter((x) => x.enrollment_id === e.id).map((x) => (
+                <div key={x.id} style={{ marginTop: 4, padding: "4px 8px", background: "#FFF8E5", borderLeft: "3px solid var(--yellow)", fontSize: 12 }}>
+                  <strong>Extended</strong> {fmtDate(x.old_expiry_date)} → {fmtDate(x.new_expiry_date)}
+                  {x.free_sessions > 0 ? ` · +${x.free_sessions} free session${x.free_sessions > 1 ? "s" : ""}` : ""}
+                  {" · "}{x.payment_required ? `Paid ${fmtMoney(Math.max(0, x.amount - x.discount))}${x.discount > 0 ? ` (discount ${fmtMoney(x.discount)})` : ""}` : "No payment"}
+                  {x.retro_applied > 0 ? ` · ${x.retro_applied} past attendance credited` : ""}
+                  <div style={{ color: "var(--muted)" }}>"{x.note}" — {profileName(x.created_by)}, {fmtDateTime(x.created_at)}</div>
+                </div>
+              ))}
               {e.terms > 1 && (
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
                   <span style={{ color: "var(--muted)" }}>Payment terms: {e.terms_paid}/{e.terms} paid ({fmtMoney(e.amount / e.terms)} each)</span>
@@ -918,6 +977,161 @@ function PlayerDetail({ player, enrollments, packages, onPayTerm, profileName })
         })}
       </div>
     </div>
+  );
+}
+
+/* --------------------------- Help / Manual --------------------------- */
+function HelpTab() {
+  const [q, setQ] = useState("");
+  const [view, setView] = useState("manual"); // manual | glossary | keywords
+  const [open, setOpen] = useState(HELP_SECTIONS[0]?.title);
+  const term = q.trim().toLowerCase();
+  const matches = (sec) => !term || sec.title.toLowerCase().includes(term) || sec.blocks.some((b) => b.x.toLowerCase().includes(term));
+  const shown = HELP_SECTIONS.filter(matches);
+  const goTo = (title) => { setView("manual"); setQ(""); setOpen(title); setTimeout(() => { const el = document.getElementById("help-" + title); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 50); };
+  const tabBtn = (id, label) => (
+    <button className="bam-btn" style={{ background: view === id ? "var(--navy)" : "#fff", color: view === id ? "#fff" : "var(--navy)", border: "1px solid var(--navy)" }} onClick={() => setView(id)}>{label}</button>
+  );
+  const links = (arr) => arr.map((t, i) => (
+    <span key={t}>{i > 0 && " · "}<a style={{ color: "var(--blue)", cursor: "pointer", textDecoration: "underline" }} onClick={() => goTo(t)}>{t}</a></span>
+  ));
+  const gl = HELP_GLOSSARY.filter((g) => !term || g.term.toLowerCase().includes(term) || g.def.toLowerCase().includes(term));
+  const kws = HELP_KEYWORDS.filter((k) => !term || k.k.toLowerCase().includes(term) || k.in.some((t) => t.toLowerCase().includes(term)));
+  return (
+    <div>
+      <h2 className="bam-display" style={{ fontSize: 22, margin: "0 0 4px" }}>Help / Manual</h2>
+      <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>Step-by-step guides for every tab, a glossary of terms, and a keyword index that shows which topic to read.</div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>{tabBtn("manual", "Manual")}{tabBtn("glossary", "Glossary")}{tabBtn("keywords", "Keyword index")}</div>
+      <div style={{ position: "relative", maxWidth: 420, marginBottom: 16 }}>
+        <Search size={14} style={{ position: "absolute", left: 10, top: 11, color: "var(--muted)" }} />
+        <input className="bam-input" style={{ paddingLeft: 30 }} placeholder="Search (e.g. extend, discount, photo)…" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+      {view === "manual" && shown.length === 0 && <div style={{ color: "var(--muted)", fontSize: 14 }}>Nothing matches "{q}".</div>}
+      {view === "manual" && shown.map((sec) => {
+        const isOpen = term ? true : open === sec.title;
+        return (
+          <div id={"help-" + sec.title} key={sec.title} className="bam-card" style={{ marginBottom: 10, padding: 0, overflow: "hidden" }}>
+            <div onClick={() => setOpen(isOpen && !term ? null : sec.title)} style={{ padding: "12px 16px", cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, color: "var(--maroon)", fontSize: 15 }}>
+              <span>{sec.title}</span><span style={{ color: "var(--muted)", fontSize: 12 }}>{isOpen ? "▲" : "▼"}</span>
+            </div>
+            {isOpen && (
+              <div style={{ padding: "0 16px 14px", fontSize: 14, lineHeight: 1.5, maxWidth: 820 }}>
+                {sec.blocks.map((b, i) => {
+                  if (b.t === "sub") return <div key={i} style={{ fontWeight: 700, color: "var(--navy)", margin: "12px 0 4px" }}>{b.x}</div>;
+                  if (b.t === "step") return <div key={i} style={{ margin: "3px 0" }}><strong style={{ color: "var(--maroon)" }}>{b.n}</strong> {b.x}</div>;
+                  if (b.t === "q") return <div key={i} style={{ fontWeight: 700, color: "var(--navy)", margin: "12px 0 2px" }}>{b.x}</div>;
+                  return <div key={i} style={{ margin: "6px 0" }}>{b.x}</div>;
+                })}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      {view === "glossary" && (
+        <div className="bam-card" style={{ padding: "6px 16px 14px", maxWidth: 820 }}>
+          {gl.length === 0 && <div style={{ color: "var(--muted)", fontSize: 14, paddingTop: 10 }}>Nothing matches "{q}".</div>}
+          {gl.map((g) => (
+            <div key={g.term} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)", fontSize: 14 }}>
+              <div style={{ fontWeight: 700, color: "var(--navy)" }}>{g.term}</div>
+              <div style={{ margin: "2px 0" }}>{g.def}</div>
+              <div style={{ fontSize: 12, color: "var(--muted)" }}>Found in: {links(g.in)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {view === "keywords" && (
+        <div className="bam-card" style={{ padding: "6px 16px 14px", maxWidth: 820 }}>
+          {kws.length === 0 && <div style={{ color: "var(--muted)", fontSize: 14, paddingTop: 10 }}>Nothing matches "{q}".</div>}
+          {kws.map((k) => (
+            <div key={k.k} style={{ padding: "7px 0", borderBottom: "1px solid var(--line)", fontSize: 14 }}>
+              <strong style={{ color: "var(--maroon)" }}>{k.k}</strong>
+              <span style={{ color: "var(--muted)" }}> : </span>{links(k.in)}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* --------------------------- Extend expiry --------------------------- */
+function ExtendExpiryModal({ enr, pkg, onClose, onSave }) {
+  const nm = (enr.package_name || "").toLowerCase();
+  const guess = nm.includes("flexible") ? "flexible" : nm.includes("unlimited") ? "unlimited" : "performance";
+  const [type, setType] = useState(guess);
+  const [newExpiry, setNewExpiry] = useState("");
+  const [free, setFree] = useState(0);
+  const [note, setNote] = useState("");
+  const [paid, setPaid] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [discount, setDiscount] = useState("");
+  const [retro, setRetro] = useState([]);
+  const [useRetro, setUseRetro] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  // Past attendance (training/match) that was saved with no package, inside the extended window
+  useEffect(() => {
+    if (!newExpiry || newExpiry <= enr.expiry_date) { setRetro([]); return; }
+    (async () => {
+      const { data } = await supabase.from("attendance").select("id,date,session_type")
+        .eq("player_id", enr.player_id).is("enrollment_id", null).eq("no_credit", false)
+        .in("session_type", ["training", "match"]).gte("date", enr.start_date).lte("date", newExpiry).order("date");
+      setRetro(data || []);
+    })();
+  }, [newExpiry]);
+
+  const submit = async () => {
+    if (!newExpiry || newExpiry <= enr.expiry_date) { alert("Enter a new end date that is later than the current one (" + fmtDate(enr.expiry_date) + ")."); return; }
+    if (!note.trim()) { alert("Please enter a note explaining why this extension was created."); return; }
+    if (type === "flexible" && (Number(free) < 0 || isNaN(Number(free)))) { alert("Free sessions must be 0 or more."); return; }
+    if (paid && Number(discount || 0) > Number(amount || 0)) { alert("Discount cannot be more than the amount."); return; }
+    setBusy(true);
+    await onSave({ type, newExpiry, freeSessions: free, note: note.trim(), paymentRequired: paid, amount, discount, retroRecords: useRetro ? retro : [] });
+    setBusy(false);
+  };
+  const net = Math.max(0, (Number(amount) || 0) - (Number(discount) || 0));
+  return (
+    <Modal title={`Extended expiry — ${enr.package_name}`} onClose={onClose}>
+      <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>
+        Current: {fmtDate(enr.start_date)} → <strong>{fmtDate(enr.expiry_date)}</strong> · {enr.credits !== null ? `${enr.credits_remaining}/${enr.credits} credits left` : "Unlimited"}
+      </div>
+      <label className="bam-label">Extension for</label>
+      <select className="bam-input" style={{ marginBottom: 12 }} value={type} onChange={(e) => setType(e.target.value)}>
+        <option value="performance">1. Performance package</option>
+        <option value="flexible">2. Flexible package</option>
+        <option value="unlimited">3. Unlimited package</option>
+      </select>
+      <label className="bam-label">New end date</label>
+      <input type="date" className="bam-input" style={{ marginBottom: 12 }} value={newExpiry} onChange={(e) => setNewExpiry(e.target.value)} />
+      {type === "flexible" && (
+        <>
+          <label className="bam-label">Free sessions to add</label>
+          <input type="number" min="0" className="bam-input" style={{ marginBottom: 12 }} value={free} onChange={(e) => setFree(e.target.value)} />
+        </>
+      )}
+      <label className="bam-label">Notes — why is this extension being given?</label>
+      <textarea className="bam-input" rows={3} style={{ marginBottom: 12 }} placeholder="e.g. Player was injured for 6 weeks" value={note} onChange={(e) => setNote(e.target.value)} />
+      <label className="bam-label">Payment</label>
+      <select className="bam-input" style={{ marginBottom: 12 }} value={paid ? "yes" : "no"} onChange={(e) => setPaid(e.target.value === "yes")}>
+        <option value="no">No payment required</option>
+        <option value="yes">With payment</option>
+      </select>
+      {paid && (
+        <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
+          <div style={{ flex: 1 }}><label className="bam-label">Amount (₱)</label><input type="number" min="0" className="bam-input" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+          <div style={{ flex: 1 }}><label className="bam-label">Discount (₱)</label><input type="number" min="0" className="bam-input" value={discount} onChange={(e) => setDiscount(e.target.value)} /></div>
+        </div>
+      )}
+      {paid && <div style={{ fontSize: 13, marginBottom: 12 }}>Amount to collect: <strong>{fmtMoney(net)}</strong> — recorded in Enrollment today.</div>}
+      {retro.length > 0 && (
+        <label style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, background: "#E9EFF9", padding: 10, borderRadius: 6, marginBottom: 12 }}>
+          <input type="checkbox" checked={useRetro} onChange={(e) => setUseRetro(e.target.checked)} style={{ marginTop: 3 }} />
+          <span>This player has <strong>{retro.length}</strong> past attendance record(s) saved with no package/credit up to the new end date. Apply them to this package{enr.credits !== null ? " (deducts credits, oldest first, while credits last)" : ""}?</span>
+        </label>
+      )}
+      <div style={{ fontSize: 12, color: "#9494AA", marginBottom: 12 }}>Payment due dates for remaining terms do not change.</div>
+      <button className="bam-btn bam-btn-primary" disabled={busy} style={{ width: "100%", justifyContent: "center" }} onClick={submit}>{busy ? "Saving…" : "Save extension"}</button>
+    </Modal>
   );
 }
 
@@ -1221,7 +1435,24 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
     return false;
   }).length;
 
+  // Why a player would not get a credit on this date (null = fine)
+  const creditProblem = (playerId) => {
+    if (nonCampActiveEnrollmentFor(enrollments, packages, playerId, date)) return null;
+    const mine = enrollments.filter((e) => e.player_id === playerId).filter((e) => { const p = packages.find((pk) => pk.id === e.package_id); return !p || (p.category !== "camp" && p.category !== "special_program"); });
+    if (mine.length === 0) return "has no package.";
+    if (mine.some((e) => e.start_date <= date && e.credits !== null && e.credits_remaining <= 0 && daysBetween(date, e.expiry_date) >= 0)) return "has NO CREDITS LEFT on their package.";
+    const latest = [...mine].sort((a, b) => b.expiry_date.localeCompare(a.expiry_date))[0];
+    if (latest.start_date > date) return "has no package that was active on this date.";
+    return `package EXPIRED on ${fmtDate(latest.expiry_date)}.`;
+  };
   const handleToggle = async (playerId, colKey, existing) => {
+    if (!existing && (colKey === "match" || colKey.startsWith("training:")) && !noCreditSet.has(`${playerId}:${colKey}`)) {
+      const problem = creditProblem(playerId);
+      if (problem) {
+        const pl = players.find((p) => p.id === playerId);
+        if (!confirm(`${pl ? pl.name : "This player"} ${problem}\n\nNo credit will be deducted. Mark present anyway?\n\n(Tip: if the package was extended, use "Extend expiry" on the player's page first.)`)) return;
+      }
+    }
     setBusyKey(`${playerId}:${colKey}`);
     try {
       if (existing) {
