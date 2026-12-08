@@ -3,6 +3,19 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "4.4.0",
+    date: "8 Dec 2026",
+    title: "Easier daily attendance and week view",
+    changes: [
+      "Marking attendance: the attendance summary now sits on top of each location's column. Locations with 2 or more sessions show 1st session, 2nd session and Total above their columns.",
+      "Marking attendance: the player name stays in place when you scroll sideways. Only the nickname, birthday and attendance columns move.",
+      "Marking attendance: the light colored box behind 1st session and 2nd session is now a neat rounded rectangle, including at the top.",
+      "Dashboard attendance: titled Attendance (current week), with arrows to look at previous or later weeks. Days show as Mon - Dec 7, Tue - Dec 8, and so on.",
+      "Attendance calendar: weeks now start on Monday, and Saturday and Sunday have a slightly darker background so weekends stand out.",
+      "Version notes: removed the extra lines at the top and bottom of the window.",
+    ],
+  },
+  {
     version: "4.3.1",
     date: "8 Dec 2026",
     title: "Easier to read attendance",

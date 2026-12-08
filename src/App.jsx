@@ -192,6 +192,7 @@ const Style = () => (
     .bam-table td { padding:9px 12px; font-size:13.5px; border-bottom:1px solid var(--line); }
     .bam-table tr:hover td { background:#F9FAFD; }
     .bam-day { border:1px solid var(--line); border-radius:8px; min-height:74px; padding:6px; cursor:pointer; background:#fff; transition:all .12s ease; }
+    .bam-day.weekend { background:#E9EBF3; }
     .bam-day:hover { border-color:var(--blue); box-shadow:0 0 0 2px #DCE6F5; }
     .bam-day.today { border-color:var(--red); border-width:2px; }
     .bam-lowstock { color:var(--red); font-weight:500; }
@@ -259,8 +260,8 @@ const Style = () => (
     .bam-fu .d { color:var(--muted); font-size:12px; margin-bottom:8px; }
     .bam-fu-row { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid var(--line); font-size:13px; }
     .bam-fu-row span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-    .bam-wk { min-width:640px; padding:6px 18px 10px; }
-    .bam-wk-row { display:grid; grid-template-columns:150px repeat(7,1fr) 56px; align-items:end; gap:6px; padding:8px 0; border-top:1px solid var(--line); }
+    .bam-wk { min-width:820px; padding:6px 18px 10px; }
+    .bam-wk-row { display:grid; grid-template-columns:170px repeat(7,1fr) 56px; align-items:end; gap:6px; padding:8px 0; border-top:1px solid var(--line); }
     .bam-wk-row.head { border-top:0; align-items:center; color:var(--muted); font-size:12px; padding-bottom:4px; }
     .bam-wk-name { display:flex; align-items:center; gap:8px; font-weight:500; align-self:center; }
     .bam-wk-name i { width:9px; height:9px; border-radius:50%; flex:none; }
@@ -435,7 +436,6 @@ function AuthScreen() {
 function VersionNotesModal({ onClose }) {
   return (
     <Modal title="Version notes" onClose={onClose}>
-      <p style={{ color: "var(--muted)", fontSize: 12.5, marginTop: 0, marginBottom: 14 }}>What changed in each version of the BAM ADMIN TOOL, newest first.</p>
       <div style={{ maxHeight: "60vh", overflowY: "auto", paddingRight: 4 }} className="bam-scroll">
         {VERSION_NOTES.map((v, i) => (
           <div key={v.version} style={{ paddingBottom: 14, marginBottom: 14, borderBottom: i < VERSION_NOTES.length - 1 ? "1px solid var(--line)" : "none" }}>
@@ -450,7 +450,6 @@ function VersionNotesModal({ onClose }) {
             </ul>
           </div>
         ))}
-        <div style={{ color: "var(--muted)", fontSize: 12 }}>Versions before 4.0.0 were not numbered.</div>
       </div>
     </Modal>
   );
@@ -1019,7 +1018,9 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
   const [weekRows, setWeekRows] = useState([]);
   const today = todayStr();
   const thisMonth = today.slice(0, 7);
-  const weekStart = addDays(today, -((new Date(today + "T00:00:00").getDay() + 6) % 7)); // Monday of this week
+  const [weekOffset, setWeekOffset] = useState(0);
+  const thisWeekStart = addDays(today, -((new Date(today + "T00:00:00").getDay() + 6) % 7)); // Monday of this week
+  const weekStart = addDays(thisWeekStart, weekOffset * 7);
   const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   useEffect(() => {
@@ -1033,7 +1034,7 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
       setRecent({ sales: sales.data || [], payments: pays.data || [], match: matches.data || [] });
       setWeekRows(att.data || []);
     })();
-  }, []);
+  }, [weekOffset]);
 
   const activeEnrs = enrollments.filter((e) => enrollmentStatus(e, today) === "active" && e.start_date <= today);
   const activeCount = players.filter((p) => activeEnrollmentFor(enrollments, p.id, today)).length;
@@ -1103,7 +1104,11 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
   wkLines.push({ key: "match", name: "Match day", color: "var(--red)", rows: weekRows.filter((r) => r.session_type === "match") });
   const wkCount = (line, d) => line.rows.filter((r) => r.date === d).length;
   const wkMax = Math.max(1, ...wkLines.flatMap((l) => weekDays.map((d) => wkCount(l, d))));
-  const dayLabel = (d) => { const dt = new Date(d + "T00:00:00"); return dt.toLocaleDateString("en-US", { weekday: "short" }) + " " + dt.getDate(); };
+  const dayLabel = (d) => { const dt = new Date(d + "T00:00:00"); return dt.toLocaleDateString("en-US", { weekday: "short" }) + " - " + dt.toLocaleDateString("en-US", { month: "short" }) + " " + dt.getDate(); };
+  const wkStartDt = new Date(weekDays[0] + "T00:00:00"), wkEndDt = new Date(weekDays[6] + "T00:00:00");
+  const monthShort = (d) => d.toLocaleDateString("en-US", { month: "short" });
+  const weekRange = monthShort(wkStartDt) + " " + wkStartDt.getDate() + " to " + (wkStartDt.getMonth() === wkEndDt.getMonth() ? "" : monthShort(wkEndDt) + " ") + wkEndDt.getDate();
+  const weekName = weekOffset === 0 ? "Current week" : weekOffset === -1 ? "Last week" : weekOffset === 1 ? "Next week" : weekOffset < 0 ? Math.abs(weekOffset) + " weeks ago" : "In " + weekOffset + " weeks";
 
   const dateParts = new Date(today + "T00:00:00");
   const longDate = dateParts.toLocaleDateString("en-US", { weekday: "long" }) + ", " + dateParts.getDate() + " " + dateParts.toLocaleDateString("en-US", { month: "long" }) + " " + dateParts.getFullYear();
@@ -1179,13 +1184,23 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
       </div>
 
       <div className="bam-sec">
-        <h3 className="bam-h">Attendance, this week</h3>
-        <div className="bam-sub">Players marked present per day, by location. The week runs Monday to Sunday.</div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+          <div>
+            <h3 className="bam-h">Attendance ({weekName.toLowerCase()})</h3>
+            <div className="bam-sub" style={{ margin: 0 }}>Players marked present per day, by location.</div>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {weekOffset !== 0 && <button className="bam-btn bam-btn-ghost" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => setWeekOffset(0)}>Back to current week</button>}
+            <button title="Previous week" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setWeekOffset((w) => w - 1)}><ChevronLeft size={15} /></button>
+            <span style={{ fontWeight: 500, minWidth: 190, textAlign: "center" }}>{weekName} - {weekRange}</span>
+            <button title="Next week" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => setWeekOffset((w) => w + 1)}><ChevronRight size={15} /></button>
+          </div>
+        </div>
         <div className="bam-card" style={{ overflowX: "auto" }}>
           <div className="bam-wk">
             <div className="bam-wk-row head">
               <div />
-              {weekDays.map((d) => <div key={d} style={{ textAlign: "center", color: d === today ? "var(--ink)" : undefined, fontWeight: d === today ? 500 : 400 }}>{dayLabel(d)}</div>)}
+              {weekDays.map((d) => <div key={d} style={{ textAlign: "center", whiteSpace: "nowrap", color: d === today ? "var(--ink)" : undefined, fontWeight: d === today ? 500 : 400 }}>{dayLabel(d)}</div>)}
               <div className="bam-wk-sum">Total</div>
             </div>
             {wkLines.map((l) => {
@@ -1732,7 +1747,7 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
   const [monthAttendance, setMonthAttendance] = useState([]);
   const [dayModalDate, setDayModalDate] = useState(null);
   const year = cursor.getFullYear(), month = cursor.getMonth();
-  const firstDow = new Date(year, month, 1).getDay();
+  const firstDow = (new Date(year, month, 1).getDay() + 6) % 7; // Monday first
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const cells = [...Array(firstDow).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
   const monthLabelStr = cursor.toLocaleDateString("en-PH", { month: "long", year: "numeric" });
@@ -1849,7 +1864,7 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
         </div>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 8, marginBottom: 6 }}>
-        {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <div key={d} style={{ fontSize: 11, fontWeight: 700, color: "#9494AA", textAlign: "center", textTransform: "uppercase" }}>{d}</div>)}
+        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} style={{ fontSize: 12, fontWeight: 500, color: d === "Sat" || d === "Sun" ? "var(--ink)" : "var(--muted)", textAlign: "center" }}>{d}</div>)}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 8 }}>
         {cells.map((day, i) => {
@@ -1857,7 +1872,7 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
           const ds = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
           const lines = linesFor(day);
           return (
-            <div key={i} className={"bam-day" + (ds === today ? " today" : "")} onClick={() => setDayModalDate(ds)}>
+            <div key={i} className={"bam-day" + (ds === today ? " today" : "") + (i % 7 >= 5 ? " weekend" : "")} onClick={() => setDayModalDate(ds)}>
               <div style={{ fontWeight: 700, fontSize: 13 }}>{day}</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6 }}>
                 {lines.map((l) => (
@@ -2025,21 +2040,23 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
   const columns = [
     ...locations.flatMap((loc, i) => {
       const maxNo = Math.max(locSessions(loc), ...records.filter((r) => r.session_type === "training" && r.location_id === loc.id).map((r) => r.session_no || 1));
-      return Array.from({ length: maxNo }, (_, k) => ({ locId: maxNo > 1 ? loc.id : null, tint: locationColor(i).bg, key: `training:${loc.id}:${k + 1}`, label: maxNo > 1 ? `${loc.name}: ${sessionName(k + 1)}` : `Training Session ${loc.name}`, group: "Training Session", color: locationColor(i).fg }));
+      return Array.from({ length: maxNo }, (_, k) => ({ locId: maxNo > 1 ? loc.id : null, locName: loc.name, tint: locationColor(i).bg, key: `training:${loc.id}:${k + 1}`, label: maxNo > 1 ? `${loc.name}: ${sessionName(k + 1)}` : `Training Session ${loc.name}`, group: "Training Session", color: locationColor(i).fg }));
     }),
     { key: "match", label: "Match Day", group: "Match Day", color: "var(--maroon)" },
     ...activeCamps.map((camp, i) => ({ key: `camp:${camp.id}`, label: camp.name, group: "Camps", color: campColor(i).fg })),
     ...activePrograms.map((prog, i) => ({ key: `program:${prog.id}`, label: prog.name, group: "Special Programs", color: programColor(i).fg })),
   ];
 
+  const LEFT_W = 232;
+  const [hScrolled, setHScrolled] = useState(false);
   const colGroups = [];
   columns.forEach((col) => {
     const last = colGroups[colGroups.length - 1];
     if (col.locId && last && last.locId === col.locId) last.cols.push(col);
-    else colGroups.push({ key: col.key, locId: col.locId, tint: col.tint, cols: [col] });
+    else colGroups.push({ key: col.key, locId: col.locId, locName: col.locName, tint: col.tint, cols: [col] });
   });
   const grp = (g, children, header) => (g.cols.length > 1
-    ? <div key={g.key} style={{ display: "flex", gap: 10, background: g.tint, borderRadius: 10, flexShrink: 0, padding: header ? "8px 8px" : "10px 8px", margin: header ? "-8px 0" : "-10px 0" }}>{children}</div>
+    ? <div key={g.key} style={{ display: "flex", gap: 10, background: g.tint, borderRadius: 10, flexShrink: 0, padding: "6px 8px", margin: "-6px 0" }}>{children}</div>
     : <div key={g.key} style={{ display: "contents" }}>{children}</div>);
   const [sortKey, setSortKey] = useState("name");
   const [sortDir, setSortDir] = useState("asc");
@@ -2064,61 +2081,72 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
 
   return (
     <Modal title={`Attendance · ${fmtDate(date)}`} onClose={onClose} size="xl">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, marginBottom: 16, flexWrap: "wrap" }}>
-        <div style={{ position: "relative", minWidth: 220 }}>
-          <Search size={14} style={{ position: "absolute", left: 9, top: 10, color: "#9494AA" }} />
-          <input className="bam-input" style={{ paddingLeft: 28 }} placeholder="Search player…" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          {locations.map((loc, i) => {
-            const c = locationColor(i).fg;
-            const recs = records.filter((r) => r.session_type === "training" && r.location_id === loc.id);
-            const maxNo = Math.max(locSessions(loc), ...recs.map((r) => r.session_no || 1));
-            const distinct = new Set(recs.map((r) => r.player_id)).size;
-            const blk = (label, n, sub) => (
-              <div key={label} style={{ textAlign: "center", minWidth: 74 }}>
-                <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{label}</div>
-                <div style={{ fontSize: 20, fontWeight: 500, color: c }}>{n}</div>
-                {sub && <div style={{ fontSize: 10.5, color: "var(--muted)" }}>{sub}</div>}
-              </div>
-            );
-            return (
-              <div key={loc.id} style={{ border: "1px solid var(--line)", borderTop: `3px solid ${c}`, borderRadius: 10, padding: "6px 12px 8px" }}>
-                <div style={{ fontSize: 12.5, fontWeight: 500, color: c, marginBottom: 2 }}>{loc.name}</div>
-                <div style={{ display: "flex", gap: 6 }}>
-                  {maxNo > 1
-                    ? <>
-                        {Array.from({ length: maxNo }, (_, k) => blk(sessionName(k + 1), recs.filter((r) => (r.session_no || 1) === k + 1).length))}
-                        {blk("Total", recs.length, distinct !== recs.length ? `${distinct} players` : "")}
-                      </>
-                    : blk("Present", recs.length)}
-                </div>
-              </div>
-            );
-          })}
-          {columns.filter((col) => !col.key.startsWith("training:")).map((col) => countBlock(col.label, countFor(col.key), col.color))}
-        </div>
+      <div style={{ position: "relative", minWidth: 220, maxWidth: 320, marginBottom: 12 }}>
+        <Search size={14} style={{ position: "absolute", left: 9, top: 10, color: "#9494AA" }} />
+        <input className="bam-input" style={{ paddingLeft: 28 }} placeholder="Search player…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
-      <div style={{ overflowX: "auto" }} className="bam-scroll">
-        <div style={{ minWidth: 32 + 140 + 100 + 110 + columns.length * 150 + colGroups.filter((g) => g.cols.length > 1).length * 36 + 40 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 4px 8px", fontSize: 11, fontWeight: 700, color: "var(--muted)", textTransform: "uppercase" }}>
-            <div style={{ width: 32, flexShrink: 0 }}></div>
-            <div style={{ flex: 1, minWidth: 140, cursor: "pointer" }} onClick={() => clickSort("name")}>Player{sortArrow("name")}</div>
-            <div style={{ width: 100, flexShrink: 0 }}>Nickname</div>
-            <div style={{ width: 110, flexShrink: 0, cursor: "pointer" }} onClick={() => clickSort("birthDate")}>Birthday{sortArrow("birthDate")}</div>
-            {colGroups.map((g) => grp(g, g.cols.map((col) => <div key={col.key} style={{ width: 150, textAlign: "center", flexShrink: 0 }}>{col.label}</div>), true))}
+      <div style={{ overflow: "auto", maxHeight: "68vh" }} className="bam-scroll" onScroll={(e) => { const v = e.currentTarget.scrollLeft > 4; if (v !== hScrolled) setHScrolled(v); }}>
+        <div style={{ minWidth: LEFT_W + 10 + 100 + 10 + 110 + 10 + columns.length * 160 + colGroups.filter((g) => g.cols.length > 1).length * 16 + 20, paddingTop: 8 }}>
+          <div style={{ position: "sticky", top: 0, zIndex: 6, background: "#fff", paddingBottom: 8 }}>
+            {/* Summary: sits above each location column */}
+            <div style={{ display: "flex", alignItems: "stretch", gap: 10, marginBottom: 12 }}>
+              <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 7, background: "#fff" }} />
+              <div style={{ width: 100, flexShrink: 0 }} />
+              <div style={{ width: 110, flexShrink: 0 }} />
+              {colGroups.map((g) => {
+                const first = g.cols[0];
+                const widthPx = g.cols.length * 150 + (g.cols.length - 1) * 10 + (g.cols.length > 1 ? 16 : 0);
+                if (g.cols.length > 1) {
+                  const recs = records.filter((r) => r.session_type === "training" && r.location_id === g.locId);
+                  const distinct = new Set(recs.map((r) => r.player_id)).size;
+                  const blk = (label, n, sub) => (
+                    <div key={label} style={{ flex: 1, textAlign: "center" }}>
+                      <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{label}</div>
+                      <div style={{ fontSize: 20, fontWeight: 500, color: first.color }}>{n}</div>
+                      {sub && <div style={{ fontSize: 10.5, color: "var(--muted)" }}>{sub}</div>}
+                    </div>
+                  );
+                  return (
+                    <div key={g.key} style={{ width: widthPx, flexShrink: 0, boxSizing: "border-box", background: g.tint, borderTop: `3px solid ${first.color}`, borderRadius: 10, padding: "6px 8px 8px" }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 500, color: first.color, textAlign: "center", marginBottom: 2 }}>{g.locName}</div>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        {g.cols.map((c, k) => blk(sessionName(k + 1), countFor(c.key)))}
+                        {blk("Total", recs.length, distinct !== recs.length ? `${distinct} players` : "")}
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div key={g.key} style={{ width: 150, flexShrink: 0, boxSizing: "border-box", border: "1px solid var(--line)", borderTop: `3px solid ${first.color}`, borderRadius: 10, padding: "6px 8px 8px", textAlign: "center" }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 500, color: first.color }}>{first.locName || first.label}</div>
+                    <div style={{ fontSize: 20, fontWeight: 500, color: first.color }}>{countFor(first.key)}</div>
+                    <div style={{ fontSize: 10.5, color: "var(--muted)" }}>present</div>
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 0 2px", fontSize: 11.5, fontWeight: 500, color: "var(--muted)" }}>
+              <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 7, background: "#fff", display: "flex", alignItems: "center", gap: 10, paddingLeft: 4, boxSizing: "border-box", cursor: "pointer" }} onClick={() => clickSort("name")}>
+                <div style={{ width: 32, flexShrink: 0 }} />Player{sortArrow("name")}
+              </div>
+              <div style={{ width: 100, flexShrink: 0 }}>Nickname</div>
+              <div style={{ width: 110, flexShrink: 0, cursor: "pointer" }} onClick={() => clickSort("birthDate")}>Birthday{sortArrow("birthDate")}</div>
+              {colGroups.map((g) => grp(g, g.cols.map((col) => <div key={col.key} style={{ width: 150, textAlign: "center", flexShrink: 0 }}>{col.label}</div>), true))}
+            </div>
           </div>
           {loadingDay ? <p style={{ color: "#9494AA" }}>Loading…</p> : (
-            <div style={{ maxHeight: "62vh", overflowY: "auto" }} className="bam-scroll">
+            <div>
               {sortedPlayers.map((p) => {
                 const enr = nonCampActiveEnrollmentFor(enrollments, packages, p.id, date);
                 const matched = isMatch(p);
                 return (
-                  <div key={p.id} ref={(el) => { rowRefs.current[p.id] = el; }} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--line)", background: matched ? "#FFF6DC" : "transparent", borderRadius: matched ? 6 : 0, transition: "background .2s ease" }}>
-                    <div style={{ width: 32, flexShrink: 0 }}><Avatar player={p} size={32} /></div>
-                    <div style={{ flex: 1, minWidth: 140 }}>
-                      <div style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</div>
-                      <div style={{ fontSize: 12, color: enr ? "var(--muted)" : "var(--red)" }}>{enr ? `${enr.package_name} · ${enr.credits !== null ? enr.credits_remaining + " credits left" : "unlimited"}` : "No active package"}</div>
+                  <div key={p.id} ref={(el) => { rowRefs.current[p.id] = el; }} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--line)", background: matched ? "#FFF6DC" : "#fff", borderRadius: matched ? 6 : 0, transition: "background .2s ease" }}>
+                    <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 5, background: matched ? "#FFF6DC" : "#fff", display: "flex", alignItems: "center", gap: 10, paddingLeft: 4, boxSizing: "border-box", boxShadow: hScrolled ? "6px 0 6px -6px rgba(24,23,51,.25)" : "none", margin: "-10px 0", padding: "10px 4px" }}>
+                      <div style={{ width: 32, flexShrink: 0 }}><Avatar player={p} size={32} /></div>
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontWeight: 500, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</div>
+                        <div style={{ fontSize: 12, color: enr ? "var(--muted)" : "var(--red)" }}>{enr ? `${enr.package_name} · ${enr.credits !== null ? enr.credits_remaining + " credits left" : "unlimited"}` : "No active package"}</div>
+                      </div>
                     </div>
                     <div style={{ width: 100, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{p.nickname || ""}</div>
                     <div style={{ width: 110, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{fmtDate(p.birth_date)}</div>

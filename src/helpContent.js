@@ -110,7 +110,7 @@ export const HELP_SECTIONS = [
   "blocks": [
    {
     "t": "p",
-    "x": "The Dashboard is your at-a-glance summary when you open the app: how many players are active, and the watch-lists worth checking daily: players enrolled by package type (Performance, Unlimited, Flexible), packages to follow up this month, payments coming due, and merchandise running low. A Recent transactions box lists the latest sales, enrollments and payments received. Below them is a weekly attendance grid per location, with a row for each session where a location runs more than one. The week runs Monday to Sunday, so it starts fresh every Monday."
+    "x": "The Dashboard is your at-a-glance summary when you open the app: how many players are active, and the watch-lists worth checking daily: players enrolled by package type (Performance, Unlimited, Flexible), packages to follow up this month, payments coming due, and merchandise running low. A Recent transactions box lists the latest sales, enrollments and payments received. Below them is a weekly attendance grid per location, with a row for each session where a location runs more than one. The week runs Monday to Sunday, so it starts fresh every Monday. Use the arrows above the grid to look at earlier or later weeks."
    },
    {
     "t": "p",
