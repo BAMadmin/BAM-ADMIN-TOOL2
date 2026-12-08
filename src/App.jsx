@@ -6,6 +6,7 @@ import {
   ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
+import { VERSION_NOTES } from "./versionNotes";
 import { HELP_SECTIONS, HELP_GLOSSARY, HELP_KEYWORDS } from "./helpContent";
 
 /* --------------------------------- Helpers -------------------------------- */
@@ -150,8 +151,8 @@ function downloadCSV(filename, rows) {
 }
 
 /* --------------------------------- Styling -------------------------------- */
-const APP_VERSION = "4.3.0";
-const APP_DATE = "7 Dec 2026";
+const APP_VERSION = VERSION_NOTES[0].version;
+const APP_DATE = VERSION_NOTES[0].date;
 const FONT_STACK = "'FC Barcelona','Segoe UI',system-ui,-apple-system,Arial,sans-serif";
 
 const Style = () => (
@@ -219,7 +220,8 @@ const Style = () => (
     .bam-who .txt b { display:block; font-weight:500; font-size:13px; color:#fff; overflow:hidden; text-overflow:ellipsis; }
     .bam-who .txt button { display:block; background:none; border:0; padding:0; color:#AEBBE0; font-size:11.5px; cursor:pointer; text-align:left; }
     .bam-who .txt button:hover { color:#fff; text-decoration:underline; }
-    .bam-ver { font-size:10.5px; color:#8E9BC4; padding:0 10px; white-space:nowrap; }
+    .bam-ver { font-size:10.5px; color:#8E9BC4; padding:2px 10px; white-space:nowrap; background:none; border:0; text-align:left; cursor:pointer; font-family:inherit; border-radius:6px; }
+    .bam-ver:hover { color:#fff; text-decoration:underline; }
     .bam-root.collapsed .bam-side { width:var(--rail-w); }
     .bam-root.collapsed .bam-lockup img.full, .bam-root.collapsed .bam-lockup .city, .bam-root.collapsed .bam-product, .bam-root.collapsed .bam-label-txt, .bam-root.collapsed .bam-who .txt { display:none; }
     .bam-root.collapsed .bam-lockup { justify-content:center; }
@@ -266,6 +268,11 @@ const Style = () => (
     .bam-wk-n { font-size:12px; color:var(--muted); height:15px; font-variant-numeric:tabular-nums; }
     .bam-wk-track { width:16px; height:34px; display:flex; align-items:flex-end; background:#F0F1F7; border-radius:3px; overflow:hidden; }
     .bam-wk-track i { display:block; width:100%; }
+    .bam-wk-row.sub { border-top:0; padding:3px 0; background:#F4F7FC; }
+    .bam-wk-row.sub .bam-wk-name { font-weight:400; color:var(--muted); font-size:12.5px; padding-left:14px; }
+    .bam-wk-row.sub .bam-wk-track { height:18px; width:12px; }
+    .bam-wk-row.sub .bam-wk-n { height:13px; font-size:11px; }
+    .bam-wk-row.sub .bam-wk-sum { font-weight:400; color:var(--muted); }
     .bam-wk-sum { text-align:right; font-weight:500; align-self:center; font-variant-numeric:tabular-nums; }
     .bam-key-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:22px; }
     .bam-key-t { font-weight:500; font-size:13px; margin-bottom:6px; }
@@ -425,6 +432,30 @@ function AuthScreen() {
 }
 
 /* ==================================================================== */
+function VersionNotesModal({ onClose }) {
+  return (
+    <Modal title="Version notes" onClose={onClose}>
+      <p style={{ color: "var(--muted)", fontSize: 12.5, marginTop: 0, marginBottom: 14 }}>What changed in each version of the BAM ADMIN TOOL, newest first.</p>
+      <div style={{ maxHeight: "60vh", overflowY: "auto", paddingRight: 4 }} className="bam-scroll">
+        {VERSION_NOTES.map((v, i) => (
+          <div key={v.version} style={{ paddingBottom: 14, marginBottom: 14, borderBottom: i < VERSION_NOTES.length - 1 ? "1px solid var(--line)" : "none" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <span style={{ fontWeight: 500, fontSize: 15 }}>v{v.version}</span>
+              {i === 0 && <span className="bam-chip b">Current</span>}
+              <span style={{ color: "var(--muted)", fontSize: 12.5 }}>{v.date}</span>
+            </div>
+            <div style={{ fontWeight: 500, fontSize: 13.5, margin: "4px 0 6px" }}>{v.title}</div>
+            <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.55, color: "var(--ink)" }}>
+              {v.changes.map((c, k) => <li key={k} style={{ marginBottom: 3 }}>{c}</li>)}
+            </ul>
+          </div>
+        ))}
+        <div style={{ color: "var(--muted)", fontSize: 12 }}>Versions before 4.0.0 were not numbered.</div>
+      </div>
+    </Modal>
+  );
+}
+
 function SetPasswordScreen({ title, intro, onDone, onCancel, asModal }) {
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
@@ -508,6 +539,7 @@ export default function App() {
 function ClubApp({ user }) {
   const [tab, setTab] = useState("dashboard");
   const [pwModal, setPwModal] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [wantCollapsed, setWantCollapsed] = useState(() => { try { return localStorage.getItem("bam_side_collapsed") === "1"; } catch (e) { return false; } });
   const [narrow, setNarrow] = useState(() => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(max-width:1000px)").matches : false));
   useEffect(() => {
@@ -877,7 +909,7 @@ function ClubApp({ user }) {
               <button onClick={() => supabase.auth.signOut()}>Sign out</button>
             </div>
           </div>
-          <div className="bam-ver">{collapsed ? "v" + APP_VERSION.split(".").slice(0, 2).join(".") : "BAM ADMIN Tool v" + APP_VERSION + ", " + APP_DATE}</div>
+          <button className="bam-ver" title="See what changed in each version" onClick={() => setNotesOpen(true)}>{collapsed ? "v" + APP_VERSION.split(".").slice(0, 2).join(".") : "BAM ADMIN Tool v" + APP_VERSION + ", " + APP_DATE}</button>
         </div>
       </aside>
 
@@ -904,6 +936,7 @@ function ClubApp({ user }) {
         {tab === "help" && <HelpTab />}
       </div>
 
+      {notesOpen && <VersionNotesModal onClose={() => setNotesOpen(false)} />}
       {pwModal && <SetPasswordScreen asModal title="Change password" intro="Choose a new password for your own account." onCancel={() => setPwModal(false)} onDone={() => { setPwModal(false); alert("Your password has been changed."); }} />}
       {playerModal && <PlayerModal player={playerModal} parents={parents} onClose={() => setPlayerModal(null)} onSave={async (p) => { await upsertPlayer(p); setPlayerModal(null); }} onNewParent={() => setParentModal({})} onUploadPhoto={uploadPlayerPhoto} />}
       {parentModal && <ParentModal parent={parentModal} onClose={() => setParentModal(null)} onSave={async (p) => { await upsertParent(p); setParentModal(null); }} />}
@@ -1060,8 +1093,9 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
   enabledLocs.forEach((l) => {
     const rows = trainingRows.filter((r) => r.location_id === l.id);
     const maxNo = Math.max(locSessions(l), ...rows.map((r) => r.session_no || 1));
-    for (let n = 1; n <= maxNo; n++) {
-      wkLines.push({ key: l.id + ":" + n, name: maxNo > 1 ? `Training ${l.name}, ${sessionName(n)}` : "Training " + l.name, color: "var(--blue)", rows: rows.filter((r) => (r.session_no || 1) === n) });
+    wkLines.push({ key: l.id, name: "Training " + l.name, color: "var(--blue)", rows });
+    if (maxNo > 1) {
+      for (let n = 1; n <= maxNo; n++) wkLines.push({ key: l.id + ":" + n, name: sessionName(n), sub: true, color: "#5A7FBF", rows: rows.filter((r) => (r.session_no || 1) === n) });
     }
   });
   const unplaced = trainingRows.filter((r) => !r.location_id || !enabledLocs.some((l) => l.id === r.location_id));
@@ -1157,8 +1191,8 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
             {wkLines.map((l) => {
               const counts = weekDays.map((d) => wkCount(l, d));
               return (
-                <div className="bam-wk-row" key={l.key}>
-                  <div className="bam-wk-name"><i style={{ background: l.color }} />{l.name}</div>
+                <div className={"bam-wk-row" + (l.sub ? " sub" : "")} key={l.key}>
+                  <div className="bam-wk-name">{l.sub ? <span style={{ width: 9 }} /> : <i style={{ background: l.color }} />}{l.name}</div>
                   {counts.map((n, i) => (
                     <div className="bam-wk-cell" key={i}>
                       <div className="bam-wk-n">{n || ""}</div>
@@ -1736,19 +1770,19 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
       const recs = dayRecords.filter((a) => a.session_type === "training" && a.location_id === loc.id);
       const n = recs.length;
       const maxNo = Math.max(locSessions(loc), ...recs.map((a) => a.session_no || 1));
-      const sub = maxNo > 1 ? Array.from({ length: maxNo }, (_, k) => `${ORD[k] || (k + 1) + "th"} ${recs.filter((a) => (a.session_no || 1) === k + 1).length}`).join(" · ") : "";
-      if (n > 0) lines.push({ label: `TS ${loc.name}`, count: n, color: c.fg, sub });
+      const parts = maxNo > 1 ? Array.from({ length: maxNo }, (_, k) => ({ name: sessionName(k + 1), n: recs.filter((a) => (a.session_no || 1) === k + 1).length })) : null;
+      if (n > 0) lines.push({ label: loc.name, count: n, color: c.fg, tint: c.bg, parts });
     });
     campsActiveOn(packages, ds).forEach((camp, i) => {
       const n = dayRecords.filter((a) => a.session_type === "camp" && a.camp_package_id === camp.id).length;
-      if (n > 0) lines.push({ label: camp.name, count: n, color: campColor(i).fg });
+      if (n > 0) lines.push({ label: camp.name, count: n, color: campColor(i).fg, tint: campColor(i).bg });
     });
     specialProgramsActiveOn(packages, enrollments, ds).forEach((prog, i) => {
       const n = dayRecords.filter((a) => a.session_type === "special_program" && a.special_program_package_id === prog.id).length;
-      if (n > 0) lines.push({ label: prog.name, count: n, color: programColor(i).fg });
+      if (n > 0) lines.push({ label: prog.name, count: n, color: programColor(i).fg, tint: programColor(i).bg });
     });
     const matchCount = dayRecords.filter((a) => a.session_type === "match").length;
-    if (matchCount > 0) lines.push({ label: "Match", count: matchCount, color: "var(--maroon)" });
+    if (matchCount > 0) lines.push({ label: "Match day", count: matchCount, color: "var(--maroon)", tint: "#FBEAE9" });
     return lines;
   };
 
@@ -1826,7 +1860,16 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
             <div key={i} className={"bam-day" + (ds === today ? " today" : "")} onClick={() => setDayModalDate(ds)}>
               <div style={{ fontWeight: 700, fontSize: 13 }}>{day}</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6 }}>
-                {lines.map((l) => <div key={l.label} style={{ fontSize: 9, fontWeight: 700, color: l.color, textTransform: "uppercase" }}>{l.label} · {l.count}{l.sub && <div style={{ fontWeight: 400, textTransform: "none", opacity: .85 }}>{l.sub}</div>}</div>)}
+                {lines.map((l) => (
+                  <div key={l.label} style={{ marginTop: 4, border: `1px solid ${l.color}33`, background: l.tint || "#F6F7FB", borderRadius: 6, padding: "3px 6px" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: 10, fontWeight: 700, color: l.color }}>
+                      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{l.label}</span><span>{l.count}</span>
+                    </div>
+                    {l.parts && l.parts.map((pt) => (
+                      <div key={pt.name} style={{ display: "flex", justifyContent: "space-between", fontSize: 9.5, color: "var(--muted)" }}><span>{pt.name}</span><span>{pt.n}</span></div>
+                    ))}
+                  </div>
+                ))}
               </div>
             </div>
           );
@@ -1982,13 +2025,22 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
   const columns = [
     ...locations.flatMap((loc, i) => {
       const maxNo = Math.max(locSessions(loc), ...records.filter((r) => r.session_type === "training" && r.location_id === loc.id).map((r) => r.session_no || 1));
-      return Array.from({ length: maxNo }, (_, k) => ({ key: `training:${loc.id}:${k + 1}`, label: maxNo > 1 ? `${loc.name}: ${sessionName(k + 1)}` : `Training Session ${loc.name}`, group: "Training Session", color: locationColor(i).fg }));
+      return Array.from({ length: maxNo }, (_, k) => ({ locId: maxNo > 1 ? loc.id : null, tint: locationColor(i).bg, key: `training:${loc.id}:${k + 1}`, label: maxNo > 1 ? `${loc.name}: ${sessionName(k + 1)}` : `Training Session ${loc.name}`, group: "Training Session", color: locationColor(i).fg }));
     }),
     { key: "match", label: "Match Day", group: "Match Day", color: "var(--maroon)" },
     ...activeCamps.map((camp, i) => ({ key: `camp:${camp.id}`, label: camp.name, group: "Camps", color: campColor(i).fg })),
     ...activePrograms.map((prog, i) => ({ key: `program:${prog.id}`, label: prog.name, group: "Special Programs", color: programColor(i).fg })),
   ];
 
+  const colGroups = [];
+  columns.forEach((col) => {
+    const last = colGroups[colGroups.length - 1];
+    if (col.locId && last && last.locId === col.locId) last.cols.push(col);
+    else colGroups.push({ key: col.key, locId: col.locId, tint: col.tint, cols: [col] });
+  });
+  const grp = (g, children, header) => (g.cols.length > 1
+    ? <div key={g.key} style={{ display: "flex", gap: 10, background: g.tint, borderRadius: 10, flexShrink: 0, padding: header ? "8px 8px" : "10px 8px", margin: header ? "-8px 0" : "-10px 0" }}>{children}</div>
+    : <div key={g.key} style={{ display: "contents" }}>{children}</div>);
   const [sortKey, setSortKey] = useState("name");
   const [sortDir, setSortDir] = useState("asc");
   const clickSort = (key) => { if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc")); else { setSortKey(key); setSortDir("asc"); } };
@@ -2048,13 +2100,13 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
         </div>
       </div>
       <div style={{ overflowX: "auto" }} className="bam-scroll">
-        <div style={{ minWidth: 32 + 140 + 100 + 110 + columns.length * 150 + 40 }}>
+        <div style={{ minWidth: 32 + 140 + 100 + 110 + columns.length * 150 + colGroups.filter((g) => g.cols.length > 1).length * 36 + 40 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 4px 8px", fontSize: 11, fontWeight: 700, color: "var(--muted)", textTransform: "uppercase" }}>
             <div style={{ width: 32, flexShrink: 0 }}></div>
             <div style={{ flex: 1, minWidth: 140, cursor: "pointer" }} onClick={() => clickSort("name")}>Player{sortArrow("name")}</div>
             <div style={{ width: 100, flexShrink: 0 }}>Nickname</div>
             <div style={{ width: 110, flexShrink: 0, cursor: "pointer" }} onClick={() => clickSort("birthDate")}>Birthday{sortArrow("birthDate")}</div>
-            {columns.map((col) => <div key={col.key} style={{ width: 150, textAlign: "center", flexShrink: 0 }}>{col.label}</div>)}
+            {colGroups.map((g) => grp(g, g.cols.map((col) => <div key={col.key} style={{ width: 150, textAlign: "center", flexShrink: 0 }}>{col.label}</div>), true))}
           </div>
           {loadingDay ? <p style={{ color: "#9494AA" }}>Loading…</p> : (
             <div style={{ maxHeight: "62vh", overflowY: "auto" }} className="bam-scroll">
@@ -2070,7 +2122,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                     </div>
                     <div style={{ width: 100, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{p.nickname || ""}</div>
                     <div style={{ width: 110, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{fmtDate(p.birth_date)}</div>
-                    {columns.map((col) => {
+                    {colGroups.map((g) => grp(g, g.cols.map((col) => {
                       const isCampCol = col.key.startsWith("camp:");
                       const isProgramCol = col.key.startsWith("program:");
                       const isUnlimitedGroupCol = isCampCol || isProgramCol;
@@ -2095,7 +2147,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                           {isPresent && !rec.no_credit && !isUnlimitedGroupCol && !rec.enrollment_id && <div style={{ fontSize: 10, color: col.color, textAlign: "center" }}>Credit deducted</div>}
                         </div>
                       );
-                    })}
+                    })))}
                   </div>
                 );
               })}

@@ -1,0 +1,80 @@
+// Version notes for the BAM ADMIN TOOL. Newest first.
+// To release a new version: add a new entry at the TOP of this list. The version number and date
+// shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
+export const VERSION_NOTES = [
+  {
+    version: "4.3.1",
+    date: "8 Dec 2026",
+    title: "Easier to read attendance",
+    changes: [
+      "Dashboard weekly attendance: each location is one line with its total, like Ateneo. A location with 2 or more sessions shows a breakdown (1st session, 2nd session) right under its total.",
+      "Attendance calendar: each day now shows one small box per location, with the total and the session breakdown inside it.",
+      "Marking attendance: when a location has 2 or more sessions, its 1st session and 2nd session columns sit on one light colored background so they are easy to see as a pair.",
+      "Version notes: click the version number at the bottom of the left menu to see what changed in each version.",
+    ],
+  },
+  {
+    version: "4.3.0",
+    date: "8 Dec 2026",
+    title: "Two sessions in one day, recent transactions",
+    changes: [
+      "Locations can have more than one session per day (set Sessions per day when editing a location). Arca can now have a 1st session and a 2nd session.",
+      "Marking attendance shows a button for each session. A player who attends both sessions uses 1 credit for the day, and the 2nd session shows that it shares the day's credit.",
+      "The day view shows each location's 1st session, 2nd session and Total at the top. Two locations on the same day each get their own box.",
+      "Dashboard: removed the Revenue today and Revenue this month boxes.",
+      "Dashboard: new Recent transactions box with the latest sales, latest enrollments and latest payments received.",
+      "Existing attendance counts as the 1st session. Needs the migration_two_sessions.sql file in Supabase.",
+    ],
+  },
+  {
+    version: "4.2.2",
+    date: "7 Dec 2026",
+    title: "XS Kids size",
+    changes: [
+      "XS Kids is back as the first size, ahead of S Kids. New products created with the standard apparel sizes include it.",
+    ],
+  },
+  {
+    version: "4.2.1",
+    date: "7 Dec 2026",
+    title: "Size order",
+    changes: [
+      "Merchandise, Inventory and Daily Sales now list sizes in a fixed order: Kids sizes first (S, M, L, XL), then Adult sizes (S, M, L, XL). Socks go S, M, L, XL.",
+    ],
+  },
+  {
+    version: "4.2.0",
+    date: "7 Dec 2026",
+    title: "Forgot password",
+    changes: [
+      "New Forgot password? link on the sign in screen. Enter your email to get a reset link, then choose a new password.",
+      "New Change password option at the bottom of the left menu for people who are already signed in.",
+      "If a reset link has expired, the sign in screen says so and asks you to request a new one.",
+      "Needs the Site URL and Redirect URL set in Supabase under Authentication, URL Configuration.",
+    ],
+  },
+  {
+    version: "4.1.0",
+    date: "7 Dec 2026",
+    title: "Merchandise photos, discounts, week view",
+    changes: [
+      "Merchandise photos: add one photo per item. It shows in Merchandise, beside the sizes in Inventory, and when picking an item in Daily Sales. Needs the migration_merch_photos.sql file in Supabase.",
+      "Discounts can be entered as a peso amount or a percentage, in Enrollment, Extend expiry, Match days and Daily Sales. The app records the peso amount.",
+      "Hover labels (Edit, Delete, Enroll and others) now appear on all icon buttons, including in Players and Parents.",
+      "Removed dashes from the wording across the app.",
+      "Dashboard attendance now shows the current week, Monday to Sunday.",
+    ],
+  },
+  {
+    version: "4.0.0",
+    date: "7 Dec 2026",
+    title: "New look and Extend Expiry",
+    changes: [
+      "Redesign with the Barça Academy logo, FC Barcelona fonts and the club blue and red, with a dark menu that can collapse to icons.",
+      "New Dashboard: active players, players enrolled by package type, packages to follow up, weekly attendance per location, payments due soon, low stock and a legend.",
+      "Extend Expiry for Performance, Flexible and Unlimited packages, with free sessions, notes, optional payment and credit for past attendance.",
+      "Help / Manual tab with the user manual, a glossary and a keyword index. Needs the migration_expiry_extensions.sql file in Supabase.",
+      "Fixed dates being a day off before 8am Manila time.",
+    ],
+  },
+];

@@ -114,7 +114,7 @@ export const HELP_SECTIONS = [
    },
    {
     "t": "p",
-    "x": "The legend at the bottom explains the credit stripes, status chips and attendance colors. The small version line at the bottom of the left menu shows which release of the app you are on."
+    "x": "The legend at the bottom explains the credit stripes, status chips and attendance colors. The small version line at the bottom of the left menu shows which release of the app you are on. Click it to see the version notes, a list of what changed in each version."
    }
   ]
  },
