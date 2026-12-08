@@ -89,6 +89,10 @@ function sizeRank(size) {
   const group = t[1] === "ADULT" ? 1 : 0;
   return group * 20 + li;
 }
+const ORD = ["1st", "2nd", "3rd", "4th"];
+const sessionName = (n) => (ORD[n - 1] || n + "th") + " session";
+const locSessions = (loc) => Math.max(1, Number(loc && loc.sessions_per_day) || 1);
+const parseTraining = (colKey) => { const [, locId, n] = colKey.split(":"); return { locId, n: Number(n) || 1 }; };
 const sortMerch = (rows) => [...rows].sort((a, b) => String(a.item).localeCompare(String(b.item)) || sizeRank(a.size) - sizeRank(b.size) || String(a.size).localeCompare(String(b.size)));
 
 function squareCropResize(file, size = 400) {
@@ -146,7 +150,7 @@ function downloadCSV(filename, rows) {
 }
 
 /* --------------------------------- Styling -------------------------------- */
-const APP_VERSION = "4.2.2";
+const APP_VERSION = "4.3.0";
 const APP_DATE = "7 Dec 2026";
 const FONT_STACK = "'FC Barcelona','Segoe UI',system-ui,-apple-system,Arial,sans-serif";
 
@@ -642,7 +646,7 @@ function ClubApp({ user }) {
 
   /* ---- locations ---- */
   const upsertLocation = async (loc) => {
-    const row = { name: loc.name, enabled: loc.enabled, sort_order: loc.sortOrder };
+    const row = { name: loc.name, enabled: loc.enabled, sort_order: loc.sortOrder, sessions_per_day: Number(loc.sessionsPerDay) || 1 };
     if (loc.id) await supabase.from("locations").update(row).eq("id", loc.id);
     else await supabase.from("locations").insert(row);
     await fetchCore();
@@ -722,11 +726,15 @@ function ClubApp({ user }) {
     // Retroactive credits: attach past "No package" attendance to this enrollment, oldest first, while credits last
     let applied = 0;
     const ids = [...(f.retroRecords || [])].sort((a, b) => a.date.localeCompare(b.date));
+    const creditedDays = new Set();
     for (const r of ids) {
-      if (credits !== null && remaining <= 0) break;
-      const { error: aErr } = await supabase.from("attendance").update({ enrollment_id: enr.id }).eq("id", r.id);
+      const dayKey = r.date + ":" + (r.session_type === "match" ? "match" : "training");
+      const shares = creditedDays.has(dayKey);
+      if (!shares && credits !== null && remaining <= 0) break;
+      const { error: aErr } = await supabase.from("attendance").update({ enrollment_id: enr.id, shared_credit: shares }).eq("id", r.id);
       if (aErr) { alert(aErr.message); break; }
-      if (credits !== null) remaining -= 1;
+      if (!shares && credits !== null) remaining -= 1;
+      creditedDays.add(dayKey);
       applied += 1;
     }
     const { error: eErr } = await supabase.from("enrollments").update({ expiry_date: f.newExpiry, credits, credits_remaining: remaining }).eq("id", enr.id);
@@ -974,8 +982,7 @@ function packageTypeOf(enr) {
 }
 
 function Dashboard({ players, parents, enrollments, merch, packages, locations, user, onGoto, onAddPlayer }) {
-  const [revToday, setRevToday] = useState({ merch: 0, enrollment: 0, match: 0 });
-  const [revMonth, setRevMonth] = useState({ merch: 0, enrollment: 0, match: 0 });
+  const [recent, setRecent] = useState({ sales: [], payments: [], match: [] });
   const [weekRows, setWeekRows] = useState([]);
   const today = todayStr();
   const thisMonth = today.slice(0, 7);
@@ -984,19 +991,13 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
 
   useEffect(() => {
     (async () => {
-      const [payToday, saleToday, matchToday, payMonth, saleMonth, matchMonth, att] = await Promise.all([
-        supabase.from("payment_log").select("amount").gte("created_at", today).lt("created_at", addDays(today, 1)),
-        supabase.from("sales").select("total").eq("date", today),
-        supabase.from("match_payments").select("amount, discount").eq("date", today),
-        supabase.from("payment_log").select("amount").gte("created_at", thisMonth + "-01"),
-        supabase.from("sales").select("total").gte("date", thisMonth + "-01"),
-        supabase.from("match_payments").select("amount, discount").gte("date", thisMonth + "-01"),
-        supabase.from("attendance").select("player_id, date, session_type, location_id").gte("date", weekStart).lte("date", addDays(weekStart, 6)),
+      const [sales, pays, matches, att] = await Promise.all([
+        supabase.from("sales").select("id, player_id, lines, total, created_at").order("created_at", { ascending: false }).limit(8),
+        supabase.from("payment_log").select("id, player_id, package_name, amount, term_label, created_at").order("created_at", { ascending: false }).limit(8),
+        supabase.from("match_payments").select("id, player_id, amount, discount, created_at").order("created_at", { ascending: false }).limit(8),
+        supabase.from("attendance").select("player_id, date, session_type, location_id, session_no").gte("date", weekStart).lte("date", addDays(weekStart, 6)),
       ]);
-      const sum = (r, key) => (r.data || []).reduce((s, x) => s + Number(x[key] || 0), 0);
-      const matchNet = (r) => (r.data || []).reduce((s, x) => s + Math.max(0, Number(x.amount || 0) - Number(x.discount || 0)), 0);
-      setRevToday({ merch: sum(saleToday, "total"), enrollment: sum(payToday, "amount"), match: matchNet(matchToday) });
-      setRevMonth({ merch: sum(saleMonth, "total"), enrollment: sum(payMonth, "amount"), match: matchNet(matchMonth) });
+      setRecent({ sales: sales.data || [], payments: pays.data || [], match: matches.data || [] });
       setWeekRows(att.data || []);
     })();
   }, []);
@@ -1025,10 +1026,44 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
     .filter(({ e, due }) => due && enrollmentStatus(e, today) !== "expired" && daysBetween(today, due.dueDate) <= 30)
     .sort((a, b) => a.due.dueDate.localeCompare(b.due.dueDate));
 
+  // Recent transactions
+  const when = (iso) => (iso ? fmtDateTime(iso) : "");
+  const latestSales = recent.sales.map((x) => ({ id: x.id, who: playerName(x.player_id), what: (x.lines || []).map((l) => l.label).filter(Boolean).slice(0, 1).join("") + ((x.lines || []).length > 1 ? ` and ${(x.lines || []).length - 1} more` : ""), at: x.created_at }));
+  const latestEnrollments = [...enrollments].filter((e) => e.created_at).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 8)
+    .map((e) => ({ id: e.id, who: playerName(e.player_id), what: e.package_name + (e.plan ? ` (${planLabel(e.plan)})` : ""), at: e.created_at }));
+  const latestPayments = [
+    ...recent.payments.map((x) => ({ id: "p" + x.id, who: playerName(x.player_id), what: x.term_label === "Extension" ? "Extension payment" : "Enrollment payment", amt: x.amount, at: x.created_at })),
+    ...recent.sales.map((x) => ({ id: "s" + x.id, who: playerName(x.player_id), what: "Merchandise", amt: x.total, at: x.created_at })),
+    ...recent.match.map((x) => ({ id: "m" + x.id, who: playerName(x.player_id), what: "Match day", amt: Math.max(0, Number(x.amount || 0) - Number(x.discount || 0)), at: x.created_at })),
+  ].filter((x) => x.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8);
+  const recentCol = (title, desc, list, empty, showAmt) => (
+    <div className="bam-card bam-fu">
+      <h4>{title}</h4>
+      <div className="d">{desc}</div>
+      {list.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5, padding: "6px 0" }}>{empty}</div>}
+      {list.map((x) => (
+        <div key={x.id} className="bam-fu-row" style={{ alignItems: "flex-start" }}>
+          <span style={{ minWidth: 0 }}>
+            {x.who} <span style={{ color: "var(--muted)" }}>{x.what}</span>
+            <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{when(x.at)}</div>
+          </span>
+          {showAmt && <span style={{ flex: "none", fontWeight: 500 }}>{fmtMoney(x.amt)}</span>}
+        </div>
+      ))}
+    </div>
+  );
+
   // Weekly attendance rows: one per enabled training location, then match day
   const enabledLocs = (locations || []).filter((l) => l.enabled !== false);
   const trainingRows = weekRows.filter((r) => r.session_type === "training");
-  const wkLines = enabledLocs.map((l) => ({ key: l.id, name: "Training " + l.name, color: "var(--blue)", rows: trainingRows.filter((r) => r.location_id === l.id) }));
+  const wkLines = [];
+  enabledLocs.forEach((l) => {
+    const rows = trainingRows.filter((r) => r.location_id === l.id);
+    const maxNo = Math.max(locSessions(l), ...rows.map((r) => r.session_no || 1));
+    for (let n = 1; n <= maxNo; n++) {
+      wkLines.push({ key: l.id + ":" + n, name: maxNo > 1 ? `Training ${l.name}, ${sessionName(n)}` : "Training " + l.name, color: "var(--blue)", rows: rows.filter((r) => (r.session_no || 1) === n) });
+    }
+  });
   const unplaced = trainingRows.filter((r) => !r.location_id || !enabledLocs.some((l) => l.id === r.location_id));
   if (unplaced.length) wkLines.push({ key: "none", name: "Training (other)", color: "var(--blue)", rows: unplaced });
   wkLines.push({ key: "match", name: "Match day", color: "var(--red)", rows: weekRows.filter((r) => r.session_type === "match") });
@@ -1039,7 +1074,6 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
   const dateParts = new Date(today + "T00:00:00");
   const longDate = dateParts.toLocaleDateString("en-US", { weekday: "long" }) + ", " + dateParts.getDate() + " " + dateParts.toLocaleDateString("en-US", { month: "long" }) + " " + dateParts.getFullYear();
 
-  const total = (v) => v.merch + v.enrollment + v.match;
   const followCol = (title, desc, list, render, empty) => (
     <div className="bam-card bam-fu">
       <h4>{title} <span style={{ color: "var(--muted)", fontWeight: 400 }}>({list.length})</span></h4>
@@ -1065,21 +1099,11 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
         <button className="bam-btn bam-btn-primary" onClick={onAddPlayer}><Plus size={15} /> Add player</button>
       </div>
 
-      <div className="bam-kpis">
+      <div className="bam-kpis" style={{ gridTemplateColumns: "minmax(0, 360px)" }}>
         <div className="bam-kpi">
           <div className="k">Active players</div>
           <div className="v">{activeCount}</div>
           <div className="s">of <b>{players.length}</b> players on file</div>
-        </div>
-        <div className="bam-kpi">
-          <div className="k">Revenue today</div>
-          <div className="v">{fmtMoney(total(revToday))}</div>
-          <div className="s">Enrollment <b>{fmtMoney(revToday.enrollment)}</b> · Merch <b>{fmtMoney(revToday.merch)}</b></div>
-        </div>
-        <div className="bam-kpi">
-          <div className="k">Revenue this month</div>
-          <div className="v">{fmtMoney(total(revMonth))}</div>
-          <div className="s">Enrollment <b>{fmtMoney(revMonth.enrollment)}</b> · Merch <b>{fmtMoney(revMonth.merch)}</b> · Match days <b>{fmtMoney(revMonth.match)}</b></div>
         </div>
       </div>
 
@@ -1107,6 +1131,16 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
             { sub: (e) => "· " + e.package_name, right: (e) => <span style={{ color: "var(--muted)", fontSize: 12.5 }}>ends {fmtDate(e.expiry_date)}</span> }, "No packages expiring this month.")}
           {followCol("5 or fewer credits left", "Active packages running low on sessions", lowCredits,
             { sub: (e) => "", right: (e) => <Stripes credits={e.credits} remaining={e.credits_remaining} /> }, "Nobody is running low on credits.")}
+        </div>
+      </div>
+
+      <div className="bam-sec">
+        <h3 className="bam-h">Recent transactions</h3>
+        <div className="bam-sub">The latest activity across sales, enrollments and payments.</div>
+        <div className="bam-three">
+          {recentCol("Latest sales", "Merchandise sold", latestSales, "No sales yet.", false)}
+          {recentCol("Latest enrollments", "Players newly enrolled", latestEnrollments, "No enrollments yet.", false)}
+          {recentCol("Latest payments received", "Enrollment, merchandise and match day payments", latestPayments, "No payments yet.", true)}
         </div>
       </div>
 
@@ -1677,7 +1711,7 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
   const [exporting, setExporting] = useState(false);
 
   const loadMonth = async () => {
-    const { data } = await supabase.from("attendance").select("date, session_type, location_id, camp_package_id, special_program_package_id").gte("date", monthStart).lte("date", monthEnd);
+    const { data } = await supabase.from("attendance").select("date, session_type, location_id, session_no, camp_package_id, special_program_package_id").gte("date", monthStart).lte("date", monthEnd);
     setMonthAttendance(data || []);
   };
   useEffect(() => { loadMonth(); }, [year, month]);
@@ -1699,8 +1733,11 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
     const lines = [];
     enabledLocations.forEach((loc, i) => {
       const c = locationColor(i);
-      const n = dayRecords.filter((a) => a.session_type === "training" && a.location_id === loc.id).length;
-      if (n > 0) lines.push({ label: `TS ${loc.name}`, count: n, color: c.fg });
+      const recs = dayRecords.filter((a) => a.session_type === "training" && a.location_id === loc.id);
+      const n = recs.length;
+      const maxNo = Math.max(locSessions(loc), ...recs.map((a) => a.session_no || 1));
+      const sub = maxNo > 1 ? Array.from({ length: maxNo }, (_, k) => `${ORD[k] || (k + 1) + "th"} ${recs.filter((a) => (a.session_no || 1) === k + 1).length}`).join(" · ") : "";
+      if (n > 0) lines.push({ label: `TS ${loc.name}`, count: n, color: c.fg, sub });
     });
     campsActiveOn(packages, ds).forEach((camp, i) => {
       const n = dayRecords.filter((a) => a.session_type === "camp" && a.camp_package_id === camp.id).length;
@@ -1724,7 +1761,7 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
       rows.forEach((a) => {
         const key = a.player_id + "|" + a.date;
         if (!grouped[key]) grouped[key] = { player_id: a.player_id, date: a.date, flags: new Set() };
-        if (a.session_type === "training") grouped[key].flags.add(`loc:${a.location_id}`);
+        if (a.session_type === "training") grouped[key].flags.add(`loc:${a.location_id}:${a.session_no || 1}`);
         else if (a.session_type === "match") grouped[key].flags.add("match");
         else if (a.session_type === "camp") grouped[key].flags.add(`camp:${a.camp_package_id}`);
         else if (a.session_type === "special_program") grouped[key].flags.add(`prog:${a.special_program_package_id}`);
@@ -1734,7 +1771,15 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
       const progIds = new Set(rows.filter((r) => r.session_type === "special_program").map((r) => r.special_program_package_id));
       const hasMatch = rows.some((r) => r.session_type === "match");
 
-      const locCols = locations.filter((l) => locIds.has(l.id)).sort((a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99)).map((l) => ({ key: `loc:${l.id}`, header: `Training Session ${l.name}` }));
+      const locCols = [];
+      locations.filter((l) => locIds.has(l.id)).sort((a, b) => (a.sort_order ?? 99) - (b.sort_order ?? 99)).forEach((l) => {
+        const nums = new Set(rows.filter((r) => r.session_type === "training" && r.location_id === l.id).map((r) => r.session_no || 1));
+        const maxNo = Math.max(locSessions(l), ...nums);
+        for (let n = 1; n <= maxNo; n++) {
+          if (maxNo === 1) locCols.push({ key: `loc:${l.id}:1`, header: `Training Session ${l.name}` });
+          else locCols.push({ key: `loc:${l.id}:${n}`, header: `Training Session ${l.name}, ${sessionName(n)}` });
+        }
+      });
       const campCols = packages.filter((p) => p.category === "camp" && campIds.has(p.id)).map((p) => ({ key: `camp:${p.id}`, header: p.name }));
       const progCols = packages.filter((p) => p.category === "special_program" && progIds.has(p.id)).map((p) => ({ key: `prog:${p.id}`, header: p.name }));
       const cols = [...locCols, ...campCols, ...progCols, ...(hasMatch ? [{ key: "match", header: "Match Day" }] : [])];
@@ -1781,7 +1826,7 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
             <div key={i} className={"bam-day" + (ds === today ? " today" : "")} onClick={() => setDayModalDate(ds)}>
               <div style={{ fontWeight: 700, fontSize: 13 }}>{day}</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 2, marginTop: 6 }}>
-                {lines.map((l) => <div key={l.label} style={{ fontSize: 9, fontWeight: 700, color: l.color, textTransform: "uppercase" }}>{l.label} · {l.count}</div>)}
+                {lines.map((l) => <div key={l.label} style={{ fontSize: 9, fontWeight: 700, color: l.color, textTransform: "uppercase" }}>{l.label} · {l.count}{l.sub && <div style={{ fontWeight: 400, textTransform: "none", opacity: .85 }}>{l.sub}</div>}</div>)}
               </div>
             </div>
           );
@@ -1837,7 +1882,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
   const recordFor = (playerId, colKey) => records.find((r) => {
     if (r.player_id !== playerId) return false;
     if (colKey === "match") return r.session_type === "match";
-    if (colKey.startsWith("training:")) return r.session_type === "training" && r.location_id === colKey.slice(9);
+    if (colKey.startsWith("training:")) { const t = parseTraining(colKey); return r.session_type === "training" && r.location_id === t.locId && (r.session_no || 1) === t.n; }
     if (colKey.startsWith("camp:")) return r.session_type === "camp" && r.camp_package_id === colKey.slice(5);
     if (colKey.startsWith("program:")) return r.session_type === "special_program" && r.special_program_package_id === colKey.slice(8);
     return false;
@@ -1845,7 +1890,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
   const toggleNoCredit = (playerId, colKey) => setNoCreditSet((prev) => { const key = `${playerId}:${colKey}`; const s = new Set(prev); s.has(key) ? s.delete(key) : s.add(key); return s; });
   const countFor = (colKey) => records.filter((r) => {
     if (colKey === "match") return r.session_type === "match";
-    if (colKey.startsWith("training:")) return r.session_type === "training" && r.location_id === colKey.slice(9);
+    if (colKey.startsWith("training:")) { const t = parseTraining(colKey); return r.session_type === "training" && r.location_id === t.locId && (r.session_no || 1) === t.n; }
     if (colKey.startsWith("camp:")) return r.session_type === "camp" && r.camp_package_id === colKey.slice(5);
     if (colKey.startsWith("program:")) return r.session_type === "special_program" && r.special_program_package_id === colKey.slice(8);
     return false;
@@ -1862,7 +1907,8 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
     return `package EXPIRED on ${fmtDate(latest.expiry_date)}.`;
   };
   const handleToggle = async (playerId, colKey, existing) => {
-    if (!existing && (colKey === "match" || colKey.startsWith("training:")) && !noCreditSet.has(`${playerId}:${colKey}`)) {
+    const sameDayTraining = records.some((r) => r.player_id === playerId && r.session_type === "training");
+    if (!existing && (colKey === "match" || (colKey.startsWith("training:") && !sameDayTraining)) && !noCreditSet.has(`${playerId}:${colKey}`)) {
       const problem = creditProblem(playerId);
       if (problem) {
         const pl = players.find((p) => p.id === playerId);
@@ -1872,9 +1918,15 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
     setBusyKey(`${playerId}:${colKey}`);
     try {
       if (existing) {
-        if (existing.enrollment_id) {
-          const enr = enrollments.find((e) => e.id === existing.enrollment_id);
-          if (enr && enr.credits !== null) await supabase.from("enrollments").update({ credits_remaining: enr.credits_remaining + 1 }).eq("id", enr.id);
+        if (existing.enrollment_id && !existing.shared_credit) {
+          // This record holds the day's credit. If another session today shares it, pass the credit on; otherwise refund it.
+          const other = existing.session_type === "training" ? records.find((r) => r.id !== existing.id && r.player_id === playerId && r.session_type === "training" && r.shared_credit) : null;
+          if (other) {
+            await supabase.from("attendance").update({ shared_credit: false }).eq("id", other.id);
+          } else {
+            const enr = enrollments.find((e) => e.id === existing.enrollment_id);
+            if (enr && enr.credits !== null) await supabase.from("enrollments").update({ credits_remaining: enr.credits_remaining + 1 }).eq("id", enr.id);
+          }
         }
         await supabase.from("attendance").delete().eq("id", existing.id);
       } else if (colKey === "match") {
@@ -1886,14 +1938,20 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
         }
         await supabase.from("attendance").insert({ player_id: playerId, date, session_type: "match", enrollment_id: enrollmentId, no_credit: noCredit, created_by: user.id });
       } else if (colKey.startsWith("training:")) {
-        const locationId = colKey.slice(9);
+        const { locId: locationId, n: sessionNo } = parseTraining(colKey);
         const noCredit = noCreditSet.has(`${playerId}:${colKey}`);
         let enrollmentId = null;
+        let shared = false;
         if (!noCredit) {
-          const enr = nonCampActiveEnrollmentFor(enrollments, packages, playerId, date);
-          if (enr) { enrollmentId = enr.id; if (enr.credits !== null) await supabase.from("enrollments").update({ credits_remaining: enr.credits_remaining - 1 }).eq("id", enr.id); }
+          // One credit per day: a 2nd session the same day shares the credit already taken
+          const holder = records.find((r) => r.player_id === playerId && r.session_type === "training" && !r.no_credit && !r.shared_credit && r.enrollment_id);
+          if (holder) { enrollmentId = holder.enrollment_id; shared = true; }
+          else {
+            const enr = nonCampActiveEnrollmentFor(enrollments, packages, playerId, date);
+            if (enr) { enrollmentId = enr.id; if (enr.credits !== null) await supabase.from("enrollments").update({ credits_remaining: enr.credits_remaining - 1 }).eq("id", enr.id); }
+          }
         }
-        await supabase.from("attendance").insert({ player_id: playerId, date, session_type: "training", location_id: locationId, enrollment_id: enrollmentId, no_credit: noCredit, created_by: user.id });
+        await supabase.from("attendance").insert({ player_id: playerId, date, session_type: "training", location_id: locationId, session_no: sessionNo, shared_credit: shared, enrollment_id: enrollmentId, no_credit: noCredit, created_by: user.id });
       } else if (colKey.startsWith("camp:")) {
         const campPackageId = colKey.slice(5);
         const campEnr = campEnrollmentFor(enrollments, playerId, campPackageId);
@@ -1922,7 +1980,10 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
   );
 
   const columns = [
-    ...locations.map((loc, i) => ({ key: `training:${loc.id}`, label: `Training Session ${loc.name}`, group: "Training Session", color: locationColor(i).fg })),
+    ...locations.flatMap((loc, i) => {
+      const maxNo = Math.max(locSessions(loc), ...records.filter((r) => r.session_type === "training" && r.location_id === loc.id).map((r) => r.session_no || 1));
+      return Array.from({ length: maxNo }, (_, k) => ({ key: `training:${loc.id}:${k + 1}`, label: maxNo > 1 ? `${loc.name}: ${sessionName(k + 1)}` : `Training Session ${loc.name}`, group: "Training Session", color: locationColor(i).fg }));
+    }),
     { key: "match", label: "Match Day", group: "Match Day", color: "var(--maroon)" },
     ...activeCamps.map((camp, i) => ({ key: `camp:${camp.id}`, label: camp.name, group: "Camps", color: campColor(i).fg })),
     ...activePrograms.map((prog, i) => ({ key: `program:${prog.id}`, label: prog.name, group: "Special Programs", color: programColor(i).fg })),
@@ -1956,8 +2017,34 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
           <Search size={14} style={{ position: "absolute", left: 9, top: 10, color: "#9494AA" }} />
           <input className="bam-input" style={{ paddingLeft: 28 }} placeholder="Search player…" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-          {columns.map((col) => countBlock(col.label, countFor(col.key), col.color))}
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          {locations.map((loc, i) => {
+            const c = locationColor(i).fg;
+            const recs = records.filter((r) => r.session_type === "training" && r.location_id === loc.id);
+            const maxNo = Math.max(locSessions(loc), ...recs.map((r) => r.session_no || 1));
+            const distinct = new Set(recs.map((r) => r.player_id)).size;
+            const blk = (label, n, sub) => (
+              <div key={label} style={{ textAlign: "center", minWidth: 74 }}>
+                <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{label}</div>
+                <div style={{ fontSize: 20, fontWeight: 500, color: c }}>{n}</div>
+                {sub && <div style={{ fontSize: 10.5, color: "var(--muted)" }}>{sub}</div>}
+              </div>
+            );
+            return (
+              <div key={loc.id} style={{ border: "1px solid var(--line)", borderTop: `3px solid ${c}`, borderRadius: 10, padding: "6px 12px 8px" }}>
+                <div style={{ fontSize: 12.5, fontWeight: 500, color: c, marginBottom: 2 }}>{loc.name}</div>
+                <div style={{ display: "flex", gap: 6 }}>
+                  {maxNo > 1
+                    ? <>
+                        {Array.from({ length: maxNo }, (_, k) => blk(sessionName(k + 1), recs.filter((r) => (r.session_no || 1) === k + 1).length))}
+                        {blk("Total", recs.length, distinct !== recs.length ? `${distinct} players` : "")}
+                      </>
+                    : blk("Present", recs.length)}
+                </div>
+              </div>
+            );
+          })}
+          {columns.filter((col) => !col.key.startsWith("training:")).map((col) => countBlock(col.label, countFor(col.key), col.color))}
         </div>
       </div>
       <div style={{ overflowX: "auto" }} className="bam-scroll">
@@ -2004,6 +2091,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                             </label>
                           )}
                           {isPresent && rec.no_credit && <div style={{ fontSize: 10, color: "var(--red)", textAlign: "center" }}>No credit deducted</div>}
+                          {isPresent && rec.shared_credit && <div style={{ fontSize: 10, color: "var(--muted)", textAlign: "center" }}>Shares the day's credit</div>}
                           {isPresent && !rec.no_credit && !isUnlimitedGroupCol && !rec.enrollment_id && <div style={{ fontSize: 10, color: col.color, textAlign: "center" }}>Credit deducted</div>}
                         </div>
                       );
@@ -2188,8 +2276,9 @@ function LocationsTab({ locations, onAdd, onEdit, onDelete }) {
               <span style={{ width: 12, height: 12, borderRadius: 4, background: loc.enabled ? c.fg : "#D6D6E2", flexShrink: 0 }} />
               <div style={{ flex: 1, fontWeight: 700, fontSize: 15 }}>{loc.name}</div>
               <span className="bam-badge" style={{ background: loc.enabled ? "#E9EFF9" : "#F2F2F5", color: loc.enabled ? "var(--blue)" : "#9494AA" }}>{loc.enabled ? "Enabled" : "Disabled"}</span>
+              {locSessions(loc) > 1 && <span className="bam-badge" style={{ background: "#FFF6DC", color: "#7A5A00" }}>{locSessions(loc)} sessions per day</span>}
               <div style={{ display: "flex", gap: 6 }}>
-                <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit({ id: loc.id, name: loc.name, enabled: loc.enabled, sortOrder: loc.sort_order })}><Pencil size={13} /></button>
+                <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit({ id: loc.id, name: loc.name, enabled: loc.enabled, sessionsPerDay: loc.sessions_per_day || 1, sortOrder: loc.sort_order })}><Pencil size={13} /></button>
                 <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${loc.name}?`)) onDelete(loc.id); }}><Trash2 size={13} /></button>
               </div>
             </div>
@@ -2205,9 +2294,10 @@ function LocationModal({ loc, onClose, onSave }) {
   const [name, setName] = useState(loc.name || "");
   const [enabled, setEnabled] = useState(loc.enabled ?? true);
   const [sortOrder, setSortOrder] = useState(loc.sortOrder ?? 99);
+  const [sessionsPerDay, setSessionsPerDay] = useState(loc.sessionsPerDay ?? 1);
   const submit = () => {
     if (!name.trim()) { alert("Location name is required."); return; }
-    onSave({ id: loc.id, name: name.trim(), enabled, sortOrder: Number(sortOrder) || 0 });
+    onSave({ id: loc.id, name: name.trim(), enabled, sessionsPerDay: Number(sessionsPerDay) || 1, sortOrder: Number(sortOrder) || 0 });
   };
   return (
     <Modal title={loc.id ? "Edit Location" : "Add Location"} onClose={onClose}>
@@ -2216,6 +2306,14 @@ function LocationModal({ loc, onClose, onSave }) {
       <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, marginBottom: 12 }}>
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> Enabled: appears in Attendance
       </label>
+      <label className="bam-label">Sessions per day</label>
+      <select className="bam-input" style={{ marginBottom: 4 }} value={sessionsPerDay} onChange={(e) => setSessionsPerDay(e.target.value)}>
+        <option value={1}>1 session</option>
+        <option value={2}>2 sessions (1st session and 2nd session)</option>
+        <option value={3}>3 sessions</option>
+        <option value={4}>4 sessions</option>
+      </select>
+      <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 12 }}>With 2 or more, Attendance shows a button for each session. A player who attends both uses 1 credit for the day.</div>
       <label className="bam-label">Position in list</label>
       <input type="number" className="bam-input" style={{ marginBottom: 16 }} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} />
       <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} onClick={submit}>Save Location</button>

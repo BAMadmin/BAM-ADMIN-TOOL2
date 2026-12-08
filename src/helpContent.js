@@ -110,7 +110,7 @@ export const HELP_SECTIONS = [
   "blocks": [
    {
     "t": "p",
-    "x": "The Dashboard is your at-a-glance summary when you open the app: how many players are active, what revenue looks like today and this month, and the watch-lists worth checking daily: players enrolled by package type (Performance, Unlimited, Flexible), packages to follow up this month, payments coming due, and merchandise running low. Below them is a weekly attendance grid per location. The week runs Monday to Sunday, so it starts fresh every Monday."
+    "x": "The Dashboard is your at-a-glance summary when you open the app: how many players are active, and the watch-lists worth checking daily: players enrolled by package type (Performance, Unlimited, Flexible), packages to follow up this month, payments coming due, and merchandise running low. A Recent transactions box lists the latest sales, enrollments and payments received. Below them is a weekly attendance grid per location, with a row for each session where a location runs more than one. The week runs Monday to Sunday, so it starts fresh every Monday."
    },
    {
     "t": "p",
@@ -368,6 +368,10 @@ export const HELP_SECTIONS = [
     "x": "Check \"No credit deduction\" before marking present if this visit shouldn't use up a session credit."
    },
    {
+    "t": "p",
+    "x": "At the top of the day view, each location shows its 1st session, 2nd session and Total present. When two locations train on the same day, each has its own box. Total counts sessions, and the number of different players is shown underneath when it differs."
+   },
+   {
     "t": "step",
     "n": "4.",
     "x": "Click a green \"Present\" button again to un-mark it (this restores the credit if one was deducted)."
@@ -470,6 +474,15 @@ export const HELP_SECTIONS = [
     "t": "step",
     "n": "3.",
     "x": "A location with existing attendance records can't be deleted, disable it instead."
+   },
+   {
+    "t": "step",
+    "n": "4.",
+    "x": "If a location runs two sessions in one day, edit it and set Sessions per day to 2. Attendance will then show a 1st session button and a 2nd session button for every player. You can change this later if you add more sessions."
+   },
+   {
+    "t": "p",
+    "x": "A player who attends both sessions on the same day uses 1 credit for the day. The 2nd session shows \"Shares the day's credit\". Un-marking the session that took the credit passes it to the other session, and the credit is only given back when the player has no session left that day."
    }
   ]
  },
@@ -639,7 +652,7 @@ export const HELP_SECTIONS = [
    },
    {
     "t": "a",
-    "x": "Yes. Each location and Match Day has its own independent Mark Present button, so a player can be marked in more than one column on the same date."
+    "x": "Yes. Each location and Match Day has its own independent Mark Present button, so a player can be marked in more than one column on the same date. A location with two sessions has a button for each session."
    },
    {
     "t": "q",
