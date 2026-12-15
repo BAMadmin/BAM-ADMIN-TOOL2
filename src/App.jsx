@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, UserCircle2, CalendarDays, PackageSearch,
   Plus, X, Search, Pencil, Trash2, ChevronLeft, ChevronRight,
   CheckCircle2, Circle, AlertTriangle, CreditCard, Clock, ShieldCheck,
-  ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle
+  ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle, History
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 import { VERSION_NOTES } from "./versionNotes";
@@ -874,6 +874,7 @@ function ClubApp({ user }) {
     { id: "sales", label: "Daily Sales", icon: Receipt },
     { id: "matchdays", label: "Match Days", icon: Trophy },
     { id: "revenue", label: "Enrollment", icon: Wallet },
+    { id: "activity", label: "Activity Log", icon: History },
     { id: "help", label: "Help / Manual", icon: HelpCircle },
   ];
 
@@ -932,6 +933,7 @@ function ClubApp({ user }) {
         {tab === "sales" && <SalesTab players={players} merch={merch} user={user} onSaleRecorded={fetchCore} />}
         {tab === "matchdays" && <MatchDaysTab players={players} user={user} />}
         {tab === "revenue" && <RevenueTab players={players} />}
+        {tab === "activity" && <ActivityTab profiles={profiles} players={players} parents={parents} locations={locations} packages={packages} profileName={profileName} />}
         {tab === "help" && <HelpTab />}
       </div>
 
@@ -1480,6 +1482,217 @@ function PlayerDetail({ player, enrollments, packages, onPayTerm, onExtend, prof
 }
 
 /* --------------------------- Help / Manual --------------------------- */
+/* --------------------------------- Activity Log --------------------------------- */
+const ACT_GROUPS = [
+  { id: "all", label: "Everything", tables: null },
+  { id: "sales", label: "Merchandise sales", tables: ["sales"] },
+  { id: "enroll", label: "Enrollments and package payments", tables: ["enrollments", "payment_log", "enrollment_extensions"] },
+  { id: "match", label: "Match day payments", tables: ["match_payments"] },
+  { id: "attendance", label: "Attendance", tables: ["attendance"] },
+  { id: "stock", label: "Stock changes", tables: ["stock_log"] },
+  { id: "people", label: "Players and parents", tables: ["players", "parents"] },
+  { id: "setup", label: "Packages, locations, merchandise", tables: ["packages", "locations", "merchandise"] },
+];
+const ACT_TABLE_LABEL = { sales: "Sale", enrollments: "Enrollment", payment_log: "Package payment", enrollment_extensions: "Extension", match_payments: "Match day payment", attendance: "Attendance", stock_log: "Stock", players: "Player", parents: "Parent", packages: "Package", locations: "Location", merchandise: "Merchandise" };
+const ACT_ACTION = { insert: { label: "Added", bg: "#E9EFF9", fg: "#154284" }, update: { label: "Edited", bg: "#FFF6DC", fg: "#8A6D1F" }, delete: { label: "Deleted", bg: "#FBEAE9", fg: "#CF122D" } };
+const ACT_FIELD = { name: "Name", nickname: "Nickname", birth_date: "Birth date", parent_id: "Parent", phone: "Phone", email: "Email", photo_url: "Photo", start_date: "Start date", expiry_date: "Expiry date", credits: "Credits", amount: "Amount", discount: "Discount", price: "Price", stock: "Stock", item: "Item", size: "Size", sort_order: "Order", sessions_per_day: "Sessions per day", package_name: "Package", note: "Note", date: "Date", total: "Total", subtotal: "Subtotal", lines: "Items", terms: "Payments", plan: "Plan", active: "Active", session_type: "Session type", no_credit: "No credit deduction", shared_credit: "Shares the day's credit", session_no: "Session" };
+const ACT_HIDDEN = ["id", "created_at", "created_by", "updated_at", "updated_by"];
+const ordinalSession = (n) => (n === 1 ? "1st session" : n === 2 ? "2nd session" : n === 3 ? "3rd session" : n + "th session");
+
+function ActivityTab({ profiles, players, parents, locations, packages, profileName }) {
+  const today = todayStr();
+  const [from, setFrom] = useState(addDays(today, -6));
+  const [to, setTo] = useState(today);
+  const [who, setWho] = useState("");
+  const [group, setGroup] = useState("all");
+  const [act, setAct] = useState("");
+  const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(300);
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [err, setErr] = useState("");
+
+  const load = async () => {
+    setLoading(true); setErr("");
+    let q = supabase.from("activity_log").select("*")
+      .gte("created_at", new Date(from + "T00:00:00").toISOString())
+      .lt("created_at", new Date(addDays(to, 1) + "T00:00:00").toISOString())
+      .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(limit);
+    if (who) q = q.eq("user_id", who);
+    if (act) q = q.eq("action", act);
+    const tables = ACT_GROUPS.find((g) => g.id === group)?.tables;
+    if (tables) q = q.in("table_name", tables);
+    const { data, error } = await q;
+    if (error) { setErr(error.message); setRows([]); } else setRows(data || []);
+    setLoading(false);
+  };
+  useEffect(() => { load(); }, [from, to, who, group, act, limit]);
+
+  const money = (n) => fmtMoney(n);
+  const fmtVal = (key, v) => {
+    if (v === null || v === undefined || v === "") return "empty";
+    if (typeof v === "boolean") return v ? "Yes" : "No";
+    if (key === "parent_id") return parents.find((p) => p.id === v)?.name || "a parent";
+    if (key === "photo_url") return "photo";
+    if (["amount", "discount", "price", "total", "subtotal"].includes(key)) return money(v);
+    if (/_date$/.test(key) || key === "date") return /^\d{4}-\d{2}-\d{2}$/.test(String(v)) ? fmtDate(v) : String(v);
+    if (key === "lines" && Array.isArray(v)) return v.map((l) => `${l.label} ×${l.qty}`).join(", ");
+    if (typeof v === "object") return JSON.stringify(v);
+    return String(v);
+  };
+  const label = (k) => ACT_FIELD[k] || (k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " "));
+  const changesText = (r) => {
+    const keys = (r.changed || []).filter((k) => !ACT_HIDDEN.includes(k));
+    if (keys.length === 0) return "";
+    return keys.map((k) => `${label(k)}: ${fmtVal(k, r.old_data?.[k])} to ${fmtVal(k, r.new_data?.[k])}`).join("; ");
+  };
+
+  const describe = (r) => {
+    const d = r.new_data || r.old_data || {};
+    const pn = r.player_name || players.find((p) => p.id === d.player_id)?.name || "a deleted player";
+    const loc = locations.find((l) => l.id === d.location_id);
+    const pkgName = (id) => packages.find((p) => p.id === id)?.name || "a package";
+    const ch = r.action === "update" ? changesText(r) : "";
+    const A = r.action;
+    const t = r.table_name;
+    let text = "", detail = "";
+    if (t === "sales") {
+      const items = (d.lines || []).map((l) => `${l.label} ×${l.qty}`).join(", ") || "items";
+      text = A === "insert" ? `Sold ${items} to ${pn}` : A === "delete" ? `Voided the sale of ${items} to ${pn}` : `Edited the sale to ${pn}`;
+      detail = `Total ${money(d.total)}${Number(d.discount) > 0 ? `, discount ${money(d.discount)}` : ""}, sale date ${d.date ? fmtDate(d.date) : ""}`;
+      if (ch) detail = ch;
+    } else if (t === "payment_log") {
+      text = A === "insert" ? `Package payment from ${pn}` : A === "delete" ? `Removed a package payment of ${pn}` : `Edited a package payment of ${pn}`;
+      detail = `${d.package_name || ""}${d.term_label ? ", " + d.term_label : ""}, ${money(d.amount)}${Number(d.discount) > 0 ? `, discount ${money(d.discount)}` : ""}`;
+      if (ch) detail = ch;
+    } else if (t === "match_payments") {
+      text = A === "insert" ? `Match day payment from ${pn}` : A === "delete" ? `Voided the match day payment of ${pn}` : `Edited the match day payment of ${pn}`;
+      detail = `${money(Math.max(0, Number(d.amount || 0) - Number(d.discount || 0)))}${d.date ? ", match date " + fmtDate(d.date) : ""}${d.note ? ", " + d.note : ""}`;
+      if (ch) detail = ch;
+    } else if (t === "enrollments") {
+      text = A === "insert" ? `Enrolled ${pn} in ${d.package_name || "a package"}` : A === "delete" ? `Deleted the enrollment of ${pn} in ${d.package_name || "a package"}` : `Edited the enrollment of ${pn} in ${d.package_name || "a package"}`;
+      detail = A === "update" ? ch : `${d.start_date ? "Starts " + fmtDate(d.start_date) : ""}${d.expiry_date ? ", expires " + fmtDate(d.expiry_date) : ""}${d.amount !== undefined ? ", " + money(d.amount) : ""}`;
+    } else if (t === "enrollment_extensions") {
+      text = A === "insert" ? `Extended the expiry of ${pn}` : A === "delete" ? `Deleted an extension record of ${pn}` : `Edited an extension record of ${pn}`;
+      detail = A === "update" ? ch : `${d.old_expiry_date ? fmtDate(d.old_expiry_date) : ""} to ${d.new_expiry_date ? fmtDate(d.new_expiry_date) : ""}${Number(d.free_sessions) > 0 ? `, ${d.free_sessions} free sessions` : ""}${d.note ? `, "${d.note}"` : ""}`;
+    } else if (t === "attendance") {
+      let what = "session";
+      if (d.session_type === "training") what = `training${loc ? " at " + loc.name : ""}${(d.session_no > 1 || (loc && loc.sessions_per_day > 1)) ? ", " + ordinalSession(d.session_no || 1) : ""}`;
+      else if (d.session_type === "match") what = "match day";
+      else if (d.session_type === "camp") what = `camp, ${pkgName(d.camp_package_id)}`;
+      else if (d.session_type === "special_program") what = `program, ${pkgName(d.special_program_package_id)}`;
+      text = A === "insert" ? `Marked ${pn} present` : A === "delete" ? `Removed the attendance of ${pn}` : `Edited the attendance of ${pn}`;
+      detail = `${d.date ? fmtDate(d.date) + ", " : ""}${what}${d.no_credit ? ", no credit deduction" : ""}${A === "update" ? ", " + ch : ""}`;
+    } else if (t === "stock_log") {
+      const nm = `${d.item || "Item"}${d.size ? " " + d.size : ""}`;
+      const q = Number(d.qty || 0);
+      text = A === "insert" ? (q >= 0 ? `Added stock: ${nm}` : `Removed stock: ${nm}`) : A === "delete" ? `Deleted a stock record: ${nm}` : `Edited a stock record: ${nm}`;
+      detail = `${q > 0 ? "+" : ""}${q}${d.reason && d.reason !== "restock" ? ", " + d.reason : ""}${d.note ? ", " + d.note : ""}`;
+    } else if (t === "players") {
+      text = A === "insert" ? `Added player ${d.name}` : A === "delete" ? `Deleted player ${d.name}` : `Edited player ${d.name}`;
+      detail = ch;
+    } else if (t === "parents") {
+      text = A === "insert" ? `Added parent ${d.name}` : A === "delete" ? `Deleted parent ${d.name}` : `Edited parent ${d.name}`;
+      detail = ch;
+    } else if (t === "packages") {
+      text = A === "insert" ? `Added package ${d.name}` : A === "delete" ? `Deleted package ${d.name}` : `Edited package ${d.name}`;
+      detail = ch;
+    } else if (t === "locations") {
+      text = A === "insert" ? `Added location ${d.name}` : A === "delete" ? `Deleted location ${d.name}` : `Edited location ${d.name}`;
+      detail = ch;
+    } else if (t === "merchandise") {
+      const nm = `${d.item || "item"}${d.size ? " " + d.size : ""}`;
+      text = A === "insert" ? `Added merchandise ${nm}` : A === "delete" ? `Deleted merchandise ${nm}` : `Edited merchandise ${nm}`;
+      detail = ch;
+    } else {
+      text = `${A} ${t}`;
+    }
+    return { text, detail };
+  };
+
+  const term = search.trim().toLowerCase();
+  const shown = rows.map((r) => ({ r, ...describe(r) })).filter((x) => !term || (x.text + " " + x.detail + " " + (r_name(x.r))).toLowerCase().includes(term));
+  function r_name(r) { return r.user_id ? profileName(r.user_id) : "Supabase"; }
+  const who_ = (r) => (r.user_id ? profileName(r.user_id) : "Done in Supabase");
+
+  const exportCSV = () => {
+    const csv = [["Date/Time", "Who", "Action", "Type", "What happened", "Details"]];
+    shown.forEach((x) => csv.push([fmtDateTime(x.r.created_at), who_(x.r), ACT_ACTION[x.r.action]?.label || x.r.action, ACT_TABLE_LABEL[x.r.table_name] || x.r.table_name, x.text, x.detail]));
+    downloadCSV(`activity_log_${from}_to_${to}.csv`, csv);
+  };
+
+  return (
+    <div>
+      <h2 className="bam-display" style={{ fontSize: 21, marginBottom: 4 }}>Activity Log</h2>
+      <div className="bam-sub" style={{ marginBottom: 16 }}>Every add, edit and delete, with who did it and when. Entries cannot be changed or removed.</div>
+      <div className="bam-card" style={{ padding: 16, marginBottom: 16, display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
+        <div>
+          <div className="bam-label" style={{ marginBottom: 6 }}>Dates</div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input type="date" className="bam-input" style={{ width: 150 }} value={from} onChange={(e) => { setLimit(300); setFrom(e.target.value); }} />
+            <span style={{ color: "var(--muted)", fontSize: 13 }}>to</span>
+            <input type="date" className="bam-input" style={{ width: 150 }} value={to} onChange={(e) => { setLimit(300); setTo(e.target.value); }} />
+          </div>
+        </div>
+        <div>
+          <div className="bam-label" style={{ marginBottom: 6 }}>Who</div>
+          <select className="bam-input" style={{ width: 160 }} value={who} onChange={(e) => { setLimit(300); setWho(e.target.value); }}>
+            <option value="">Everyone</option>
+            {profiles.map((p) => <option key={p.id} value={p.id}>{p.username}</option>)}
+          </select>
+        </div>
+        <div>
+          <div className="bam-label" style={{ marginBottom: 6 }}>What</div>
+          <select className="bam-input" style={{ width: 230 }} value={group} onChange={(e) => { setLimit(300); setGroup(e.target.value); }}>
+            {ACT_GROUPS.map((g) => <option key={g.id} value={g.id}>{g.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <div className="bam-label" style={{ marginBottom: 6 }}>Action</div>
+          <select className="bam-input" style={{ width: 130 }} value={act} onChange={(e) => { setLimit(300); setAct(e.target.value); }}>
+            <option value="">All</option>
+            <option value="insert">Added</option>
+            <option value="update">Edited</option>
+            <option value="delete">Deleted</option>
+          </select>
+        </div>
+        <div style={{ position: "relative", minWidth: 180 }}>
+          <div className="bam-label" style={{ marginBottom: 6 }}>Search these results</div>
+          <Search size={14} style={{ position: "absolute", left: 10, top: 34, color: "var(--muted)" }} />
+          <input className="bam-input" style={{ paddingLeft: 30 }} placeholder="Player, item, name…" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        <button className="bam-btn bam-btn-ghost" style={{ marginLeft: "auto" }} onClick={exportCSV}><Download size={14} /> Export Data</button>
+      </div>
+      {err && <div style={{ color: "var(--maroon)", fontSize: 13, marginBottom: 12 }}>Could not load the log: {err}. If this is the first time, run migration_activity_log.sql in Supabase.</div>}
+      <div className="bam-card" style={{ overflow: "hidden" }}>
+        <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th>Date and time</th><th>Who</th><th>Action</th><th>What happened</th></tr></thead>
+          <tbody>
+            {loading ? <tr><td colSpan={4} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>Loading…</td></tr> : shown.map((x) => {
+              const a = ACT_ACTION[x.r.action] || { label: x.r.action, bg: "#F2F2F5", fg: "var(--muted)" };
+              return (
+                <tr key={x.r.id}>
+                  <td style={{ whiteSpace: "nowrap", fontSize: 13 }}>{fmtDateTime(x.r.created_at)}</td>
+                  <td style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{who_(x.r)}</td>
+                  <td style={{ whiteSpace: "nowrap" }}><span className="bam-badge" style={{ background: a.bg, color: a.fg }}>{a.label}</span></td>
+                  <td>
+                    <div style={{ fontWeight: 500 }}>{x.text}</div>
+                    {x.detail && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>{(ACT_TABLE_LABEL[x.r.table_name] || "") + (x.detail ? ": " : "")}{x.detail}</div>}
+                  </td>
+                </tr>
+              );
+            })}
+            {!loading && shown.length === 0 && <tr><td colSpan={4} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No activity found for these filters.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {!loading && rows.length >= limit && (
+        <div style={{ textAlign: "center", marginTop: 14 }}><button className="bam-btn bam-btn-ghost" onClick={() => setLimit(limit + 300)}>Show more</button></div>
+      )}
+    </div>
+  );
+}
+
 function HelpTab() {
   const [q, setQ] = useState("");
   const [view, setView] = useState("manual"); // manual | glossary | keywords
@@ -2126,7 +2339,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
               })}
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 0 2px", fontSize: 11.5, fontWeight: 500, color: "var(--muted)" }}>
-              <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 7, background: "#fff", display: "flex", alignItems: "center", gap: 10, paddingLeft: 4, boxSizing: "border-box", cursor: "pointer" }} onClick={() => clickSort("name")}>
+              <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 7, background: "#fff", display: "flex", alignItems: "center", alignSelf: "stretch", gap: 10, boxSizing: "border-box", cursor: "pointer", margin: "-8px 0 -8px", padding: "8px 0 8px 4px" }} onClick={() => clickSort("name")}>
                 <div style={{ width: 32, flexShrink: 0 }} />Player{sortArrow("name")}
               </div>
               <div style={{ width: 100, flexShrink: 0 }}>Nickname</div>
@@ -2141,7 +2354,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                 const matched = isMatch(p);
                 return (
                   <div key={p.id} ref={(el) => { rowRefs.current[p.id] = el; }} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--line)", background: matched ? "#FFF6DC" : "#fff", borderRadius: matched ? 6 : 0, transition: "background .2s ease" }}>
-                    <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 5, background: matched ? "#FFF6DC" : "#fff", display: "flex", alignItems: "center", gap: 10, paddingLeft: 4, boxSizing: "border-box", boxShadow: hScrolled ? "6px 0 6px -6px rgba(24,23,51,.25)" : "none", margin: "-10px 0", padding: "10px 4px" }}>
+                    <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 5, background: matched ? "#FFF6DC" : "#fff", display: "flex", alignItems: "center", alignSelf: "stretch", gap: 10, boxSizing: "border-box", boxShadow: hScrolled ? "6px 0 6px -6px rgba(24,23,51,.25)" : "none", margin: "-10px 0 -10px -4px", padding: "10px 4px 10px 8px" }}>
                       <div style={{ width: 32, flexShrink: 0 }}><Avatar player={p} size={32} /></div>
                       <div style={{ minWidth: 0, flex: 1 }}>
                         <div style={{ fontWeight: 500, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</div>

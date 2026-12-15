@@ -3,6 +3,26 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "4.5.0",
+    date: "15 Dec 2026",
+    title: "Activity Log",
+    changes: [
+      "New Activity Log tab in the left menu: a record of every add, edit and delete, showing who did it, when, and what changed. Entries cannot be changed or removed by anyone.",
+      "Filter by dates, user, type (sales, enrollments and package payments, match day payments, attendance, stock, players and parents, setup) and action (Added, Edited, Deleted). Search the results and export them as a spreadsheet.",
+      "Voided sales and match day payments, deleted players, and edits to details such as phone numbers or prices now show up in the log.",
+      "Existing enrollments, payments, sales, stock changes, players and parents were copied into the log with their original dates.",
+      "Includes the 4.4.1 fix below.",
+    ],
+  },
+  {
+    version: "4.4.1",
+    date: "15 Dec 2026",
+    title: "Attendance column fix",
+    changes: [
+      "Marking attendance: on a small window, the colored background behind the Arca sessions no longer shows through the player name area when you scroll sideways.",
+    ],
+  },
+  {
     version: "4.4.0",
     date: "8 Dec 2026",
     title: "Easier daily attendance and week view",

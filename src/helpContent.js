@@ -636,6 +636,56 @@ export const HELP_SECTIONS = [
   ]
  },
  {
+  "title": "Activity Log",
+  "blocks": [
+   {
+    "t": "p",
+    "x": "The Activity Log is the record of everything that was added, edited, or deleted in the app: who did it, when, and what it was. It fills in by itself. Nobody can change or remove an entry, not even the person who made the change."
+   },
+   {
+    "t": "sub",
+    "x": "Steps"
+   },
+   {
+    "t": "step",
+    "n": "1.",
+    "x": "Click Activity Log in the left menu. It opens on the last 7 days, newest first."
+   },
+   {
+    "t": "step",
+    "n": "2.",
+    "x": "Change the Dates to look further back or at one day."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "Narrow it down with Who (one user), What (sales, enrollments and package payments, match day payments, attendance, stock changes, players and parents, packages, locations and merchandise) and Action (Added, Edited, Deleted)."
+   },
+   {
+    "t": "step",
+    "n": "4.",
+    "x": "Type in Search these results to find a player, an item, or a name on the list that is showing."
+   },
+   {
+    "t": "step",
+    "n": "5.",
+    "x": "Click Show more at the bottom if the list is long. Use Export Data to download what is on screen as a spreadsheet."
+   },
+   {
+    "t": "sub",
+    "x": "Good to know"
+   },
+   {
+    "t": "p",
+    "x": "Edits show what changed, for example: Phone: 0917 111 2222 to 0917 333 4444. A voided sale or match day payment shows as Deleted. Stock counts and credits left change automatically with every sale or attendance mark, so they are not listed on their own; the sale or attendance itself is."
+   },
+   {
+    "t": "p",
+    "x": "The log started on the day this feature was installed. Past enrollments, payments, sales, stock changes, players and parents were copied in with their original dates. Past attendance, and past changes to packages, locations and merchandise, were not."
+   }
+  ]
+ },
+ {
   "title": "Frequently Asked Questions",
   "blocks": [
    {
@@ -776,6 +826,14 @@ export const HELP_SECTIONS = [
    },
    {
     "t": "q",
+    "x": "How do I see who changed or deleted something?"
+   },
+   {
+    "t": "a",
+    "x": "Open Activity Log in the left menu. Every add, edit, and delete is listed with the username, the date and time, and what changed. Use Search these results or the Who filter to find it."
+   },
+   {
+    "t": "q",
     "x": "Can I add a photo to a player?"
    },
    {
@@ -786,6 +844,13 @@ export const HELP_SECTIONS = [
  }
 ];
 export const HELP_GLOSSARY = [
+ {
+  "term": "Activity Log",
+  "def": "The tab that records every add, edit, and delete with who did it and when. Entries cannot be changed or removed.",
+  "in": [
+   "Activity Log"
+  ]
+ },
  {
   "term": "Active",
   "def": "A package that has started, has not passed its end date, and still has credits (or is unlimited). Attendance only uses active packages.",
@@ -1033,6 +1098,13 @@ export const HELP_GLOSSARY = [
  }
 ];
 export const HELP_KEYWORDS = [
+ {
+  "k": "Activity Log, audit, who changed",
+  "in": [
+   "Activity Log",
+   "Frequently Asked Questions"
+  ]
+ },
  {
   "k": "Active",
   "in": [
