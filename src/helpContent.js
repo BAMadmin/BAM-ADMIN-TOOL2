@@ -153,6 +153,16 @@ export const HELP_SECTIONS = [
     "t": "step",
     "n": "5.",
     "x": "Use Search, the sort headers, and Coverage dates to find who you need quickly."
+   },
+   {
+    "t": "step",
+    "n": "6.",
+    "x": "Click the Archive icon (the little box) when a player has left the club. They disappear from every list, but their history is kept."
+   },
+   {
+    "t": "step",
+    "n": "7.",
+    "x": "To bring someone back, click the Archived tab at the top of the Players page and click Restore next to their name."
    }
   ]
  },
@@ -834,6 +844,14 @@ export const HELP_SECTIONS = [
    },
    {
     "t": "q",
+    "x": "How do I remove a player who left the club?"
+   },
+   {
+    "t": "a",
+    "x": "Archive them from the Players tab. They are hidden from all lists, but their sales, payments and attendance stay in your reports. You can restore them anytime from the Archived tab."
+   },
+   {
+    "t": "q",
     "x": "Can I add a photo to a player?"
    },
    {
@@ -844,6 +862,14 @@ export const HELP_SECTIONS = [
  }
 ];
 export const HELP_GLOSSARY = [
+ {
+  "term": "Archive",
+  "def": "Hides a player from every list without deleting anything. Their history is kept and they can be restored from the Archived tab on Players.",
+  "in": [
+   "Players",
+   "Frequently Asked Questions"
+  ]
+ },
  {
   "term": "Activity Log",
   "def": "The tab that records every add, edit, and delete with who did it and when. Entries cannot be changed or removed.",
@@ -1098,6 +1124,13 @@ export const HELP_GLOSSARY = [
  }
 ];
 export const HELP_KEYWORDS = [
+ {
+  "k": "Archive, Restore, remove a player",
+  "in": [
+   "Players",
+   "Frequently Asked Questions"
+  ]
+ },
  {
   "k": "Activity Log, audit, who changed",
   "in": [

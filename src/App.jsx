@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, UserCircle2, CalendarDays, PackageSearch,
   Plus, X, Search, Pencil, Trash2, ChevronLeft, ChevronRight,
   CheckCircle2, Circle, AlertTriangle, CreditCard, Clock, ShieldCheck,
-  ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle, History
+  ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle, History, ChevronDown, Archive, ArchiveRestore
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 import { VERSION_NOTES } from "./versionNotes";
@@ -83,12 +83,23 @@ const STANDARD_SIZES = ["XS Kids", "S Kids", "M Kids", "L Kids", "XL Kids", "S A
 const SOCK_SIZES = ["S", "M", "L", "XL"];
 // Display order for sizes: Kids first (S, M, L, XL), then Adult (S, M, L, XL). Plain S, M, L, XL (socks) sort by letter.
 const SIZE_LETTERS = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+const SIZE_WORDS = { SMALL: "S", MEDIUM: "M", LARGE: "L", XLARGE: "XL", "X-LARGE": "XL", "X-SMALL": "XS", XSMALL: "XS" };
 function sizeRank(size) {
-  const t = String(size || "").trim().toUpperCase().split(/\s+/);
-  const li = SIZE_LETTERS.indexOf(t[0]);
-  if (li < 0) return 1000;
-  const group = t[1] === "ADULT" ? 1 : 0;
+  // Works whatever the word order ("S Kids", "Kids S", "S - Adult") and with number sizes (6, 8, 10)
+  const t = String(size || "").trim().toUpperCase().replace(/[-,()\/]/g, " ").split(/\s+/).filter(Boolean).map((w) => SIZE_WORDS[w] || w);
+  const li = t.map((w) => SIZE_LETTERS.indexOf(w)).find((i) => i >= 0);
+  const group = t.includes("ADULT") || t.includes("ADULTS") || t.includes("MEN") || t.includes("WOMEN") ? 1 : 0;
+  if (li === undefined) {
+    const num = t.map((w) => parseFloat(w)).find((n) => !isNaN(n));
+    return num !== undefined ? 100 + group * 20 + num / 100 : 1000;
+  }
   return group * 20 + li;
+}
+// Shows sizes as "Kids XS", "Adult M" (stored as "XS Kids", "M Adult"). Socks and bags stay as they are.
+function displaySize(size) {
+  const m = String(size || "").trim().match(/^(\S+)\s+(kids?|adults?)$/i);
+  if (!m) return size;
+  return (/^kid/i.test(m[2]) ? "Kids" : "Adult") + " " + m[1].toUpperCase();
 }
 const ORD = ["1st", "2nd", "3rd", "4th"];
 const sessionName = (n) => (ORD[n - 1] || n + "th") + " session";
@@ -137,6 +148,66 @@ function Thumb({ url, size = 48, radius = 8 }) {
     ? <img src={url} alt="" style={{ width: size, height: size, objectFit: "contain", background: "#fff", border: "1px solid var(--line)", borderRadius: radius, flex: "none", display: "block" }} />
     : <div style={{ width: size, height: size, background: "#EEF0F7", borderRadius: radius, display: "grid", placeItems: "center", color: "#9AA0BC", flex: "none" }}><ShoppingBag size={Math.round(size * 0.4)} strokeWidth={1.5} /></div>;
 }
+/* Neat grouped item picker: items in order, sizes in order, stock and price lined up in columns */
+function MerchSelect({ options, value, onChange, placeholder, stockOf, showPrice, style }) {
+  const [open, setOpen] = useState(false);
+  const [openItem, setOpenItem] = useState(null);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    setOpenItem((options.find((m) => m.id === value) || {}).item || null);
+    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const ordered = sortMerch(options);
+  const groups = [];
+  ordered.forEach((m) => { const g = groups.find((x) => x.item === m.item); if (g) g.rows.push(m); else groups.push({ item: m.item, rows: [m] }); });
+  const sel = options.find((m) => m.id === value);
+  const stock = (m) => (stockOf ? stockOf(m) : m.stock);
+  return (
+    <div ref={ref} className="bam-ms" style={style}>
+      <button type="button" className="bam-input bam-ms-trigger" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}>
+        {sel
+          ? <span className="bam-ms-selected"><span>{sel.item}, {displaySize(sel.size)}</span><span className="bam-ms-muted">{stock(sel)} in stock{showPrice ? " · " + fmtMoney(sel.price) : ""}</span></span>
+          : <span className="bam-ms-muted">{placeholder}</span>}
+        <ChevronDown size={15} style={{ flex: "none", color: "var(--muted)" }} />
+      </button>
+      {open && (
+        <div className="bam-ms-panel" role="listbox">
+          {groups.length === 0 && <div className="bam-ms-empty">No items available.</div>}
+          {groups.map((g) => {
+            const row = (m, single) => {
+              const n = stock(m); const out = n <= 0;
+              return (
+                <button type="button" key={m.id} role="option" aria-selected={m.id === value} disabled={out}
+                  className={"bam-ms-row" + (single ? " single" : "") + (m.id === value ? " selected" : "")}
+                  onClick={() => { onChange(m.id); setOpen(false); }}>
+                  <span className="size">{single ? m.item : displaySize(m.size)}</span>
+                  <span className={"stock" + (out ? " out" : "")}>{out ? "Out of stock" : n + " in stock"}</span>
+                  {showPrice && <span className="price">{fmtMoney(m.price)}</span>}
+                </button>
+              );
+            };
+            if (g.rows.length === 1) return <div key={g.item}>{row(g.rows[0], true)}</div>;
+            const isOpen = openItem === g.item;
+            return (
+              <div key={g.item}>
+                <button type="button" className={"bam-ms-group" + (isOpen ? " open" : "")} aria-expanded={isOpen} onClick={() => setOpenItem(isOpen ? null : g.item)}>
+                  <ChevronDown size={15} className="chev" />
+                  <span className="name">{g.item}</span>
+                  <span className="count">{g.rows.length} sizes</span>
+                </button>
+                {isOpen && g.rows.map((m) => row(m, false))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
 function downloadCSV(filename, rows) {
   const csv = rows.map((r) => r.map((cell) => {
     const s = String(cell ?? "");
@@ -184,6 +255,30 @@ const Style = () => (
     .bam-btn-danger:hover { background:#FDEEF0; }
     .bam-card { background:var(--white); border:1px solid var(--line); border-radius:12px; }
     .bam-input { width:100%; border:1px solid #D8DBE8; border-radius:8px; padding:7px 10px; font-size:13.5px; background:#fff; color:var(--ink); }
+    .bam-ms { position:relative; width:100%; min-width:0; }
+    .bam-ms-trigger { display:flex; align-items:center; justify-content:space-between; gap:8px; text-align:left; cursor:pointer; font-family:inherit; }
+    .bam-ms-selected { display:flex; flex-direction:column; min-width:0; line-height:1.25; }
+    .bam-ms-muted { color:var(--muted); font-size:12px; }
+    .bam-ms-trigger > .bam-ms-muted { font-size:13.5px; }
+    .bam-ms-panel { position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:60; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 10px 28px rgba(24,23,51,.16); max-height:340px; overflow:auto; min-width:260px; }
+    .bam-ms-group { display:flex; align-items:center; gap:8px; width:100%; background:#F5F6FA; padding:9px 12px; font-family:inherit; font-size:13.5px; font-weight:600; color:var(--navy); border:0; border-bottom:1px solid var(--line); cursor:pointer; text-align:left; }
+    .bam-ms-group:hover { background:#EDEFF7; }
+    .bam-ms-group .chev { flex:none; color:var(--muted); transform:rotate(-90deg); transition:transform .12s ease; }
+    .bam-ms-group.open .chev { transform:rotate(0deg); }
+    .bam-ms-group .name { flex:1; }
+    .bam-ms-group .count { font-size:12px; font-weight:400; color:var(--muted); }
+    .bam-ms-row.single { padding-left:35px; font-weight:600; background:#F5F6FA; border-bottom:1px solid var(--line); }
+    .bam-ms-row.single:hover:not(:disabled) { background:#EDEFF7; }
+    .bam-ms-row.single.selected { background:#E9EFF9; }
+    .bam-ms-row { display:grid; grid-template-columns:minmax(80px,1fr) auto auto; column-gap:16px; align-items:center; width:100%; padding:8px 12px 8px 35px; background:#fff; border:0; border-bottom:1px solid #F0F1F7; font-family:inherit; font-size:13.5px; color:var(--ink); text-align:left; cursor:pointer; }
+    .bam-ms-row:hover:not(:disabled) { background:#EEF3FB; }
+    .bam-ms-row.selected { background:#E9EFF9; font-weight:600; }
+    .bam-ms-row:disabled { cursor:not-allowed; color:#A3A7BD; }
+    .bam-ms-row .stock { color:var(--muted); font-size:12.5px; text-align:right; min-width:84px; font-variant-numeric:tabular-nums; }
+    .bam-ms-row .stock.out { color:var(--red); }
+    .bam-ms-row .price { text-align:right; min-width:84px; font-variant-numeric:tabular-nums; }
+    .bam-ms-row:disabled .price { color:#A3A7BD; }
+    .bam-ms-empty { padding:14px; color:var(--muted); font-size:13px; }
     .bam-input:focus { outline:2px solid var(--blue); outline-offset:1px; border-color:var(--blue); }
     .bam-label { font-size:12px; font-weight:500; color:var(--muted); margin-bottom:4px; display:block; }
     .bam-badge { display:inline-flex; align-items:center; gap:4px; padding:2px 9px; border-radius:20px; font-size:11.5px; font-weight:500; }
@@ -553,7 +648,8 @@ function ClubApp({ user }) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
   const [parents, setParents] = useState([]);
-  const [players, setPlayers] = useState([]);
+  const [players, setPlayers] = useState([]); // active players only
+  const [allPlayers, setAllPlayers] = useState([]); // everyone, including archived (for names in history)
   const [packages, setPackages] = useState([]);
   const [enrollments, setEnrollments] = useState([]);
   const [merch, setMerch] = useState([]);
@@ -575,7 +671,7 @@ function ClubApp({ user }) {
 
   const profileName = (id) => profiles.find((p) => p.id === id)?.username || "Unknown";
   const parentById = (id) => parents.find((p) => p.id === id);
-  const playerById = (id) => players.find((p) => p.id === id);
+  const playerById = (id) => allPlayers.find((p) => p.id === id);
 
   const fetchCore = async () => {
     try {
@@ -590,7 +686,7 @@ function ClubApp({ user }) {
         supabase.from("locations").select("*").order("sort_order"),
       ]);
       for (const r of [pa, pl, pk, en, me, pr, loc]) if (r.error) throw r.error;
-      setParents(pa.data); setPlayers(pl.data); setPackages(pk.data); setEnrollments(en.data); setMerch(sortMerch(me.data || [])); setProfiles(pr.data);
+      setParents(pa.data); setAllPlayers(pl.data); setPlayers(pl.data.filter((x) => !x.archived_at)); setPackages(pk.data); setEnrollments(en.data); setMerch(sortMerch(me.data || [])); setProfiles(pr.data);
       setLocations(loc.data);
       setMyProfile(myPr.data || null);
       setError(null);
@@ -610,7 +706,7 @@ function ClubApp({ user }) {
     await fetchCore();
   };
   const deleteParent = async (id) => {
-    if (players.some((p) => p.parent_id === id)) { alert("This parent still has players linked. Reassign or remove those players first."); return; }
+    if (allPlayers.some((p) => p.parent_id === id)) { alert("This parent still has players linked. Reassign or remove those players first."); return; }
     await supabase.from("parents").delete().eq("id", id);
     await fetchCore();
   };
@@ -619,7 +715,16 @@ function ClubApp({ user }) {
     else await supabase.from("players").insert({ name: player.name, nickname: player.nickname, birth_date: player.birthDate, parent_id: player.parentId, created_by: user.id });
     await fetchCore();
   };
-  const deletePlayer = async (id) => { await supabase.from("players").delete().eq("id", id); await fetchCore(); };
+  const archivePlayer = async (id) => {
+    const { error } = await supabase.from("players").update({ archived_at: new Date().toISOString(), archived_by: user.id }).eq("id", id);
+    if (error) { alert("Could not archive: " + error.message + "\n\nIf this is the first time, run migration_archive_players.sql in Supabase."); return; }
+    await fetchCore();
+  };
+  const restorePlayer = async (id) => {
+    const { error } = await supabase.from("players").update({ archived_at: null, archived_by: null }).eq("id", id);
+    if (error) { alert("Could not restore: " + error.message); return; }
+    await fetchCore();
+  };
   const uploadPlayerPhoto = async (playerId, file) => {
     try {
       const blob = await squareCropResize(file, 400);
@@ -916,24 +1021,25 @@ function ClubApp({ user }) {
       <div className="bam-scroll" style={{ flex: 1, minWidth: 0, padding: "26px 30px", overflowY: "auto", background: "var(--bg)" }}>
         {error && <div className="bam-badge" style={{ background: "#FDEEF0", color: "var(--red)", marginBottom: 12 }}><AlertTriangle size={12} /> {error}</div>}
 
-        {tab === "dashboard" && <Dashboard players={players} parents={parents} enrollments={enrollments} merch={merch} packages={packages} locations={locations} user={user} onGoto={setTab} onAddPlayer={() => setPlayerModal({})} />}
+        {tab === "dashboard" && <Dashboard players={players} allPlayers={allPlayers} parents={parents} enrollments={enrollments.filter((e) => players.some((p) => p.id === e.player_id))} merch={merch} packages={packages} locations={locations} user={user} onGoto={setTab} onAddPlayer={() => setPlayerModal({})} />}
         {tab === "players" && (
-          <PlayersTab players={players} enrollments={enrollments} packages={packages} parentById={parentById}
+          <PlayersTab players={players} archivedPlayers={allPlayers.filter((p) => p.archived_at)} profileName={profileName} enrollments={enrollments} packages={packages} parentById={parentById}
             search={search} setSearch={setSearch}
             onAdd={() => setPlayerModal({})} onEdit={(p) => setPlayerModal(p)}
-            onDelete={(id) => { if (confirm("Remove this player?")) deletePlayer(id); }}
+            onArchive={(p) => { if (confirm(`Archive ${p.name}?\n\nThey will be hidden from every list, but their history stays safe. You can restore them anytime from the Archived tab on the Players page.`)) archivePlayer(p.id); }}
+            onRestore={(p) => restorePlayer(p.id)}
             onEnroll={(id) => setEnrollModal(id)} onPayTerm={payNextTerm} onExtend={(enr) => setExtendModal(enr)} profileName={profileName} />
         )}
         {tab === "parents" && <ParentsTab parents={parents} players={players} onAdd={() => setParentModal({})} onEdit={(p) => setParentModal(p)} onDelete={deleteParent} />}
-        {tab === "attendance" && <AttendanceTab players={players} enrollments={enrollments} packages={packages} locations={locations} user={user} onDataChanged={fetchCore} />}
+        {tab === "attendance" && <AttendanceTab players={players} allPlayers={allPlayers} enrollments={enrollments} packages={packages} locations={locations} user={user} onDataChanged={fetchCore} />}
         {tab === "packages" && <PackagesTab packages={packages} enrollments={enrollments} onAdd={() => setPackageModal({ sortOrder: Math.max(0, ...packages.map((p) => p.sort_order || 0)) + 1 })} onEdit={(p) => setPackageModal(p)} onDelete={deletePackage} />}
         {tab === "locations" && <LocationsTab locations={locations} onAdd={() => setLocationModal({ sortOrder: Math.max(0, ...locations.map((l) => l.sort_order || 0)) + 1 })} onEdit={(l) => setLocationModal(l)} onDelete={deleteLocation} />}
         {tab === "merch" && <MerchTab merch={merch} onAdd={() => setMerchModal({ bulk: true })} onEdit={(m) => setMerchModal(m)} onDelete={deleteMerch} onPhoto={uploadMerchPhoto} onRemovePhoto={removeMerchPhoto} />}
         {tab === "inventory" && <InventoryTab merch={merch} onAddStock={(m) => setStockModal(m)} onRemoveStock={(m) => setRemoveStockModal(m)} />}
-        {tab === "sales" && <SalesTab players={players} merch={merch} user={user} onSaleRecorded={fetchCore} />}
-        {tab === "matchdays" && <MatchDaysTab players={players} user={user} />}
-        {tab === "revenue" && <RevenueTab players={players} />}
-        {tab === "activity" && <ActivityTab profiles={profiles} players={players} parents={parents} locations={locations} packages={packages} profileName={profileName} />}
+        {tab === "sales" && <SalesTab players={players} allPlayers={allPlayers} merch={merch} user={user} onSaleRecorded={fetchCore} />}
+        {tab === "matchdays" && <MatchDaysTab players={players} allPlayers={allPlayers} user={user} />}
+        {tab === "revenue" && <RevenueTab players={allPlayers} />}
+        {tab === "activity" && <ActivityTab profiles={profiles} players={allPlayers} parents={parents} locations={locations} packages={packages} profileName={profileName} />}
         {tab === "help" && <HelpTab />}
       </div>
 
@@ -1015,7 +1121,7 @@ function packageTypeOf(enr) {
   return null;
 }
 
-function Dashboard({ players, parents, enrollments, merch, packages, locations, user, onGoto, onAddPlayer }) {
+function Dashboard({ players, allPlayers, parents, enrollments, merch, packages, locations, user, onGoto, onAddPlayer }) {
   const [recent, setRecent] = useState({ sales: [], payments: [], match: [] });
   const [weekRows, setWeekRows] = useState([]);
   const today = todayStr();
@@ -1041,7 +1147,7 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
   const activeEnrs = enrollments.filter((e) => enrollmentStatus(e, today) === "active" && e.start_date <= today);
   const activeCount = players.filter((p) => activeEnrollmentFor(enrollments, p.id, today)).length;
   const lowStock = merch.filter((m) => m.stock <= 3);
-  const playerName = (id) => (players.find((p) => p.id === id) || {}).name || "Unknown player";
+  const playerName = (id) => ((allPlayers || players).find((p) => p.id === id) || {}).name || "Unknown player";
   const pkgCategory = (e) => (packages.find((p) => p.id === e.package_id) || {}).category;
   const isNonCamp = (e) => !["camp", "special_program"].includes(pkgCategory(e));
 
@@ -1106,7 +1212,7 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
   wkLines.push({ key: "match", name: "Match day", color: "var(--red)", rows: weekRows.filter((r) => r.session_type === "match") });
   const wkCount = (line, d) => line.rows.filter((r) => r.date === d).length;
   const wkMax = Math.max(1, ...wkLines.flatMap((l) => weekDays.map((d) => wkCount(l, d))));
-  const dayLabel = (d) => { const dt = new Date(d + "T00:00:00"); return dt.toLocaleDateString("en-US", { weekday: "short" }) + " - " + dt.toLocaleDateString("en-US", { month: "short" }) + " " + dt.getDate(); };
+  const dayLabel = (d) => { const dt = new Date(d + "T00:00:00"); return { weekday: dt.toLocaleDateString("en-US", { weekday: "short" }), date: dt.toLocaleDateString("en-US", { month: "short" }) + " " + dt.getDate() }; };
   const wkStartDt = new Date(weekDays[0] + "T00:00:00"), wkEndDt = new Date(weekDays[6] + "T00:00:00");
   const monthShort = (d) => d.toLocaleDateString("en-US", { month: "short" });
   const weekRange = monthShort(wkStartDt) + " " + wkStartDt.getDate() + " to " + (wkStartDt.getMonth() === wkEndDt.getMonth() ? "" : monthShort(wkEndDt) + " ") + wkEndDt.getDate();
@@ -1202,7 +1308,7 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
           <div className="bam-wk">
             <div className="bam-wk-row head">
               <div />
-              {weekDays.map((d) => <div key={d} style={{ textAlign: "center", whiteSpace: "nowrap", color: d === today ? "var(--ink)" : undefined, fontWeight: d === today ? 500 : 400 }}>{dayLabel(d)}</div>)}
+              {weekDays.map((d) => <div key={d} style={{ textAlign: "center", whiteSpace: "nowrap", color: d === today ? "var(--ink)" : undefined, fontWeight: d === today ? 500 : 400 }}><div>{dayLabel(d).date}</div><div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 400 }}>{dayLabel(d).weekday}</div></div>)}
               <div className="bam-wk-sum">Total</div>
             </div>
             {wkLines.map((l) => {
@@ -1245,7 +1351,7 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
           {lowStock.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5, padding: "6px 0" }}>All items well stocked.</div>}
           {lowStock.slice(0, 8).map((m) => (
             <div key={m.id} className="bam-fu-row">
-              <span>{m.item} <span style={{ color: "var(--muted)" }}>· {m.size}</span></span>
+              <span>{m.item} <span style={{ color: "var(--muted)" }}>· {displaySize(m.size)}</span></span>
               <span className="bam-lowstock">{m.stock} left</span>
             </div>
           ))}
@@ -1280,8 +1386,9 @@ function Dashboard({ players, parents, enrollments, merch, packages, locations, 
 }
 
 /* --------------------------------- Players --------------------------------- */
-function PlayersTab({ players, enrollments, packages, parentById, search, setSearch, onAdd, onEdit, onDelete, onEnroll, onPayTerm, onExtend, profileName }) {
+function PlayersTab({ players, archivedPlayers, enrollments, packages, parentById, search, setSearch, onAdd, onEdit, onArchive, onRestore, onEnroll, onPayTerm, onExtend, profileName }) {
   const [expanded, setExpanded] = useState(null);
+  const [showArchived, setShowArchived] = useState(false);
   const [reportPlayer, setReportPlayer] = useState(null);
   const [sortKey, setSortKey] = useState("name");
   const [sortDir, setSortDir] = useState("asc");
@@ -1346,7 +1453,37 @@ function PlayersTab({ players, enrollments, packages, parentById, search, setSea
           <button className="bam-btn bam-btn-primary" onClick={onAdd}><Plus size={15} /> Add Player</button>
         </div>
       </div>
-      <p style={{ fontSize: 12, color: "#9494AA", marginTop: -8, marginBottom: 12 }}>Click Name, Birthday, or Package to sort. Coverage dates set the attendance-% window used in the export.</p>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
+        {[["active", `Active players (${players.length})`], ["archived", `Archived (${archivedPlayers.length})`]].map(([id, label]) => {
+          const on = (id === "archived") === showArchived;
+          return <button key={id} className="bam-btn" style={{ background: on ? "var(--navy)" : "#fff", color: on ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }} onClick={() => { setShowArchived(id === "archived"); setExpanded(null); }}>{label}</button>;
+        })}
+      </div>
+      {showArchived && (
+        <>
+          <p style={{ fontSize: 12, color: "#9494AA", marginTop: 0, marginBottom: 12 }}>Archived players are hidden from every list, but their history is kept. Click Restore to bring a player back.</p>
+          <div className="bam-card" style={{ overflow: "hidden" }}>
+            <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th>Name</th><th>Nickname</th><th>Birthday</th><th>Archived on</th><th>Archived by</th><th></th></tr></thead>
+              <tbody>
+                {archivedPlayers.filter((p) => p.name.toLowerCase().includes(search.toLowerCase()) || (p.nickname || "").toLowerCase().includes(search.toLowerCase())).map((p) => (
+                  <tr key={p.id}>
+                    <td style={{ fontWeight: 600 }}><div style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar player={p} size={28} />{p.name}</div></td>
+                    <td style={{ color: "var(--muted)" }}>{p.nickname || ""}</td>
+                    <td>{fmtDate(p.birth_date)}</td>
+                    <td>{fmtDateTime(p.archived_at)}</td>
+                    <td>{p.archived_by ? profileName(p.archived_by) : ""}</td>
+                    <td><button className="bam-btn bam-btn-ghost" onClick={() => onRestore(p)}><ArchiveRestore size={14} /> Restore</button></td>
+                  </tr>
+                ))}
+                {archivedPlayers.length === 0 && <tr><td colSpan={6} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No archived players.</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {!showArchived && (<>
+      <p style={{ fontSize: 12, color: "#9494AA", marginTop: 0, marginBottom: 12 }}>Click Name, Birthday, or Package to sort. Coverage dates set the attendance-% window used in the export.</p>
       <div className="bam-card" style={{ overflow: "hidden" }}>
         <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
           <thead>
@@ -1381,7 +1518,7 @@ function PlayersTab({ players, enrollments, packages, parentById, search, setSea
                         <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} title="Attendance report" onClick={() => setReportPlayer(p)}><Percent size={13} /></button>
                         <button title="Enroll" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEnroll(p.id)}><CreditCard size={13} /></button>
                         <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(p)}><Pencil size={13} /></button>
-                        <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => onDelete(p.id)}><Trash2 size={13} /></button>
+                        <button title="Archive" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onArchive(p)}><Archive size={13} /></button>
                       </div>
                     </td>
                   </tr>
@@ -1393,6 +1530,7 @@ function PlayersTab({ players, enrollments, packages, parentById, search, setSea
           </tbody>
         </table>
       </div>
+      </>)}
       {reportPlayer && <AttendanceReportModal player={reportPlayer} onClose={() => setReportPlayer(null)} />}
     </div>
   );
@@ -1496,7 +1634,7 @@ const ACT_GROUPS = [
 const ACT_TABLE_LABEL = { sales: "Sale", enrollments: "Enrollment", payment_log: "Package payment", enrollment_extensions: "Extension", match_payments: "Match day payment", attendance: "Attendance", stock_log: "Stock", players: "Player", parents: "Parent", packages: "Package", locations: "Location", merchandise: "Merchandise" };
 const ACT_ACTION = { insert: { label: "Added", bg: "#E9EFF9", fg: "#154284" }, update: { label: "Edited", bg: "#FFF6DC", fg: "#8A6D1F" }, delete: { label: "Deleted", bg: "#FBEAE9", fg: "#CF122D" } };
 const ACT_FIELD = { name: "Name", nickname: "Nickname", birth_date: "Birth date", parent_id: "Parent", phone: "Phone", email: "Email", photo_url: "Photo", start_date: "Start date", expiry_date: "Expiry date", credits: "Credits", amount: "Amount", discount: "Discount", price: "Price", stock: "Stock", item: "Item", size: "Size", sort_order: "Order", sessions_per_day: "Sessions per day", package_name: "Package", note: "Note", date: "Date", total: "Total", subtotal: "Subtotal", lines: "Items", terms: "Payments", plan: "Plan", active: "Active", session_type: "Session type", no_credit: "No credit deduction", shared_credit: "Shares the day's credit", session_no: "Session" };
-const ACT_HIDDEN = ["id", "created_at", "created_by", "updated_at", "updated_by"];
+const ACT_HIDDEN = ["id", "created_at", "created_by", "updated_at", "updated_by", "archived_by"];
 const ordinalSession = (n) => (n === 1 ? "1st session" : n === 2 ? "2nd session" : n === 3 ? "3rd session" : n + "th session");
 
 function ActivityTab({ profiles, players, parents, locations, packages, profileName }) {
@@ -1584,13 +1722,14 @@ function ActivityTab({ profiles, players, parents, locations, packages, profileN
       text = A === "insert" ? `Marked ${pn} present` : A === "delete" ? `Removed the attendance of ${pn}` : `Edited the attendance of ${pn}`;
       detail = `${d.date ? fmtDate(d.date) + ", " : ""}${what}${d.no_credit ? ", no credit deduction" : ""}${A === "update" ? ", " + ch : ""}`;
     } else if (t === "stock_log") {
-      const nm = `${d.item || "Item"}${d.size ? " " + d.size : ""}`;
+      const nm = `${d.item || "Item"}${d.size ? " " + displaySize(d.size) : ""}`;
       const q = Number(d.qty || 0);
       text = A === "insert" ? (q >= 0 ? `Added stock: ${nm}` : `Removed stock: ${nm}`) : A === "delete" ? `Deleted a stock record: ${nm}` : `Edited a stock record: ${nm}`;
       detail = `${q > 0 ? "+" : ""}${q}${d.reason && d.reason !== "restock" ? ", " + d.reason : ""}${d.note ? ", " + d.note : ""}`;
     } else if (t === "players") {
-      text = A === "insert" ? `Added player ${d.name}` : A === "delete" ? `Deleted player ${d.name}` : `Edited player ${d.name}`;
-      detail = ch;
+      const archivedNow = A === "update" && (r.changed || []).includes("archived_at");
+      text = A === "insert" ? `Added player ${d.name}` : A === "delete" ? `Deleted player ${d.name}` : archivedNow ? (r.new_data?.archived_at ? `Archived player ${d.name}` : `Restored player ${d.name}`) : `Edited player ${d.name}`;
+      detail = archivedNow ? "" : ch;
     } else if (t === "parents") {
       text = A === "insert" ? `Added parent ${d.name}` : A === "delete" ? `Deleted parent ${d.name}` : `Edited parent ${d.name}`;
       detail = ch;
@@ -1601,7 +1740,7 @@ function ActivityTab({ profiles, players, parents, locations, packages, profileN
       text = A === "insert" ? `Added location ${d.name}` : A === "delete" ? `Deleted location ${d.name}` : `Edited location ${d.name}`;
       detail = ch;
     } else if (t === "merchandise") {
-      const nm = `${d.item || "item"}${d.size ? " " + d.size : ""}`;
+      const nm = `${d.item || "item"}${d.size ? " " + displaySize(d.size) : ""}`;
       text = A === "insert" ? `Added merchandise ${nm}` : A === "delete" ? `Deleted merchandise ${nm}` : `Edited merchandise ${nm}`;
       detail = ch;
     } else {
@@ -1955,7 +2094,7 @@ function ParentsTab({ parents, players, onAdd, onEdit, onDelete }) {
 }
 
 /* -------------------------------- Attendance (month-scoped) -------------------------------- */
-function AttendanceTab({ players, enrollments, packages, locations, user, onDataChanged }) {
+function AttendanceTab({ players, allPlayers, enrollments, packages, locations, user, onDataChanged }) {
   const [cursor, setCursor] = useState(() => { const d = new Date(); d.setDate(1); return d; });
   const [monthAttendance, setMonthAttendance] = useState([]);
   const [dayModalDate, setDayModalDate] = useState(null);
@@ -2050,7 +2189,7 @@ function AttendanceTab({ players, enrollments, packages, locations, user, onData
       Object.values(grouped)
         .sort((a, b) => a.date.localeCompare(b.date) || a.player_id.localeCompare(b.player_id))
         .forEach((g) => {
-          const player = players.find((p) => p.id === g.player_id);
+          const player = (allPlayers || players).find((p) => p.id === g.player_id);
           if (!player) return;
           csvRows.push([g.date, player.name, player.nickname || "", player.birth_date, ...cols.map((c) => (g.flags.has(c.key) ? "Yes" : ""))]);
         });
@@ -2643,13 +2782,13 @@ function MerchTab({ merch, onAdd, onEdit, onDelete, onPhoto, onRemovePhoto }) {
             <tbody>
               {grouped[itemName].map((m) => (
                 <tr key={m.id}>
-                  <td>{m.size}</td>
+                  <td>{displaySize(m.size)}</td>
                   <td>{fmtMoney(m.price)}</td>
                   <td className={m.stock <= 3 ? "bam-lowstock" : ""}>{m.stock}</td>
                   <td>
                     <div style={{ display: "flex", gap: 6 }}>
                       <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(m)}><Pencil size={13} /></button>
-                      <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${itemName} (${m.size})?`)) onDelete(m.id); }}><Trash2 size={13} /></button>
+                      <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${itemName} (${displaySize(m.size)})?`)) onDelete(m.id); }}><Trash2 size={13} /></button>
                     </div>
                   </td>
                 </tr>
@@ -2734,7 +2873,7 @@ function InventoryTab({ merch, onAddStock, onRemoveStock }) {
     const rows = [["Item", "Size", "Price", "Remaining Stock", "Last Restocked"]];
     Object.keys(grouped).sort().forEach((itemName) => grouped[itemName].forEach((m) => {
       const lr = lastRestock(m.id);
-      rows.push([itemName, m.size, m.price, m.stock, lr ? fmtDateTime(lr.created_at) : ""]);
+      rows.push([itemName, displaySize(m.size), m.price, m.stock, lr ? fmtDateTime(lr.created_at) : ""]);
     }));
     downloadCSV("inventory.csv", rows);
   };
@@ -2756,7 +2895,7 @@ function InventoryTab({ merch, onAddStock, onRemoveStock }) {
           <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600, marginBottom: 4 }}>Latest stock activity</div>
           {latest ? (
             <>
-              <div style={{ fontWeight: 700, fontSize: 14 }}>{latest.item}, {latest.size} <span style={{ color: latest.qty >= 0 ? "var(--blue)" : "var(--red)" }}>{latest.qty >= 0 ? "+" : ""}{latest.qty}</span></div>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{latest.item}, {displaySize(latest.size)} <span style={{ color: latest.qty >= 0 ? "var(--blue)" : "var(--red)" }}>{latest.qty >= 0 ? "+" : ""}{latest.qty}</span></div>
               <div style={{ fontSize: 12, color: "var(--muted)" }}>{fmtDateTime(latest.created_at)} · {REASON_LABELS[latest.reason] || latest.reason}{latest.note ? ` · ${latest.note}` : ""}</div>
             </>
           ) : <div style={{ fontSize: 13, color: "#9494AA" }}>No stock activity logged yet.</div>}
@@ -2777,7 +2916,7 @@ function InventoryTab({ merch, onAddStock, onRemoveStock }) {
                     const lr = lastRestock(m.id);
                     return (
                       <tr key={m.id}>
-                        <td>{m.size}</td>
+                        <td>{displaySize(m.size)}</td>
                         <td className={m.stock <= 3 ? "bam-lowstock" : ""}>{m.stock}{m.stock <= 3 && <span className="bam-badge" style={{ marginLeft: 6, background: "#FDEEF0", color: "var(--red)" }}>Low</span>}</td>
                         <td style={{ color: "var(--muted)", fontSize: 13 }}>{lr ? `${fmtDateTime(lr.created_at)} (+${lr.qty})` : "Never"}</td>
                         <td>
@@ -2810,7 +2949,7 @@ function RemoveStockModal({ sku, onClose, onSave }) {
     onSave(n, reason, note.trim());
   };
   return (
-    <Modal title={`Remove Stock: ${sku.item} (${sku.size})`} onClose={onClose}>
+    <Modal title={`Remove Stock: ${sku.item} (${displaySize(sku.size)})`} onClose={onClose}>
       <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>Current stock: <strong>{sku.stock}</strong></div>
       <label className="bam-label">Quantity to remove</label>
       <input type="number" min="1" className="bam-input" style={{ marginBottom: 12 }} value={qty} onChange={(e) => setQty(e.target.value)} />
@@ -2834,7 +2973,7 @@ function AddStockModal({ sku, onClose, onSave }) {
   const [note, setNote] = useState("");
   const submit = () => { const n = Number(qty); if (!n || n <= 0) { alert("Enter a quantity greater than 0."); return; } onSave(n, note.trim()); };
   return (
-    <Modal title={`Add Stock: ${sku.item} (${sku.size})`} onClose={onClose}>
+    <Modal title={`Add Stock: ${sku.item} (${displaySize(sku.size)})`} onClose={onClose}>
       <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>Current stock: <strong>{sku.stock}</strong></div>
       <label className="bam-label">Quantity to add</label>
       <input type="number" min="1" className="bam-input" style={{ marginBottom: 12 }} value={qty} onChange={(e) => setQty(e.target.value)} />
@@ -2847,7 +2986,7 @@ function AddStockModal({ sku, onClose, onSave }) {
 }
 
 /* -------------------------------- Daily Sales (date-range scoped) -------------------------------- */
-function SalesTab({ players, merch, user, onSaleRecorded }) {
+function SalesTab({ players, allPlayers, merch, user, onSaleRecorded }) {
   const [date, setDate] = useState(todayStr());
   const [playerId, setPlayerId] = useState("");
   const [lines, setLines] = useState([]);
@@ -2880,12 +3019,12 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
       if (!pickerSkuId) { alert("Choose an item."); return; }
       const m = merch.find((x) => x.id === pickerSkuId);
       if (availableStock(pickerSkuId) < pickerQty) { alert(`Only ${availableStock(pickerSkuId)} left in stock.`); return; }
-      setLines((ls) => [...ls, { id: uid(), kind: "single", skuId: pickerSkuId, label: `${m.item}, ${m.size}`, unitPrice: m.price, qty: pickerQty }]);
+      setLines((ls) => [...ls, { id: uid(), kind: "single", skuId: pickerSkuId, label: `${m.item}, ${displaySize(m.size)}`, unitPrice: m.price, qty: pickerQty }]);
     } else {
       if (!pickerJerseyId || !pickerShortId) { alert("Choose both a jersey and a short for the kit."); return; }
       if (availableStock(pickerJerseyId) < pickerQty || availableStock(pickerShortId) < pickerQty) { alert("Not enough stock for one of the kit components."); return; }
       const j = merch.find((x) => x.id === pickerJerseyId); const s = merch.find((x) => x.id === pickerShortId);
-      setLines((ls) => [...ls, { id: uid(), kind: "kit", jerseySkuId: pickerJerseyId, shortSkuId: pickerShortId, label: `Full Kit: ${j.item} (${j.size}) + ${s.item} (${s.size})`, unitPrice: FULL_KIT_PRICE, qty: pickerQty }]);
+      setLines((ls) => [...ls, { id: uid(), kind: "kit", jerseySkuId: pickerJerseyId, shortSkuId: pickerShortId, label: `Full Kit: ${j.item} (${displaySize(j.size)}) + ${s.item} (${displaySize(s.size)})`, unitPrice: FULL_KIT_PRICE, qty: pickerQty }]);
     }
     setPickerSkuId(""); setPickerJerseyId(""); setPickerShortId(""); setPickerQty(1);
   };
@@ -2926,7 +3065,7 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
     await onSaleRecorded();
   };
 
-  const playerName = (id) => players.find((p) => p.id === id)?.name || "Unknown";
+  const playerName = (id) => (allPlayers || players).find((p) => p.id === id)?.name || "Unknown";
 
   const exportCSV = async () => {
     const { data } = await supabase.from("sales").select("*").gte("date", exportFrom).lte("date", exportTo).order("date");
@@ -2957,23 +3096,14 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
           {pickerKind === "single" ? (
             <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 10 }}>
               <Thumb url={thumbFor(pickerSkuId)} size={56} />
-              <select className="bam-input" value={pickerSkuId} onChange={(e) => setPickerSkuId(e.target.value)}>
-                <option value="">Choose item…</option>
-                {merch.map((m) => <option key={m.id} value={m.id} disabled={availableStock(m.id) <= 0}>{m.item}, {m.size} ({availableStock(m.id)} in stock) · {fmtMoney(m.price)}</option>)}
-              </select>
+              <MerchSelect options={merch} value={pickerSkuId} onChange={setPickerSkuId} placeholder="Choose item…" stockOf={(m) => availableStock(m.id)} showPrice />
             </div>
           ) : (
             <div style={{ display: "flex", gap: 8, marginBottom: 10, flexWrap: "wrap" }}>
               <Thumb url={thumbFor(pickerJerseyId)} size={56} />
-              <select className="bam-input" style={{ flex: 1, minWidth: 180 }} value={pickerJerseyId} onChange={(e) => setPickerJerseyId(e.target.value)}>
-                <option value="">Choose jersey…</option>
-                {jerseyOptions.map((m) => <option key={m.id} value={m.id} disabled={availableStock(m.id) <= 0}>{m.item}, {m.size} ({availableStock(m.id)} in stock)</option>)}
-              </select>
+              <MerchSelect style={{ flex: 1, minWidth: 180 }} options={jerseyOptions} value={pickerJerseyId} onChange={setPickerJerseyId} placeholder="Choose jersey…" stockOf={(m) => availableStock(m.id)} />
               <Thumb url={thumbFor(pickerShortId)} size={56} />
-              <select className="bam-input" style={{ flex: 1, minWidth: 180 }} value={pickerShortId} onChange={(e) => setPickerShortId(e.target.value)}>
-                <option value="">Choose short…</option>
-                {shortOptions.map((m) => <option key={m.id} value={m.id} disabled={availableStock(m.id) <= 0}>{m.item}, {m.size} ({availableStock(m.id)} in stock)</option>)}
-              </select>
+              <MerchSelect style={{ flex: 1, minWidth: 180 }} options={shortOptions} value={pickerShortId} onChange={setPickerShortId} placeholder="Choose short…" stockOf={(m) => availableStock(m.id)} />
             </div>
           )}
           <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -3041,7 +3171,7 @@ function SalesTab({ players, merch, user, onSaleRecorded }) {
 }
 
 /* --------------------------------- Match Days --------------------------------- */
-function MatchDaysTab({ players, user }) {
+function MatchDaysTab({ players, allPlayers, user }) {
   const [date, setDate] = useState(todayStr());
   const [playerId, setPlayerId] = useState("");
   const [amount, setAmount] = useState("");
@@ -3059,7 +3189,7 @@ function MatchDaysTab({ players, user }) {
   useEffect(() => { loadDay(); }, [date]);
 
   const total = Math.max(0, (Number(amount) || 0) - (Number(discount) || 0));
-  const playerName = (id) => players.find((p) => p.id === id)?.name || "Unknown";
+  const playerName = (id) => (allPlayers || players).find((p) => p.id === id)?.name || "Unknown";
 
   const submit = async () => {
     if (!playerId) { alert("Select the player this payment is connected to."); return; }
@@ -3153,7 +3283,7 @@ function RevenueTab({ players }) {
   const [totalToday, setTotalToday] = useState(0);
   const [totalMonth, setTotalMonth] = useState(0);
   const [totalAllTime, setTotalAllTime] = useState(0);
-  const playerName = (id) => players.find((p) => p.id === id)?.name || "Unknown";
+  const playerName = (id) => (allPlayers || players).find((p) => p.id === id)?.name || "Unknown";
   const today = todayStr();
   const thisMonth = today.slice(0, 7);
 
@@ -3388,15 +3518,9 @@ function EnrollModal({ player, packages, merch, onClose, onSave }) {
       {isCamp ? (
         <>
           <label className="bam-label">Jersey (kit)</label>
-          <select className="bam-input" style={{ marginBottom: 12 }} value={jerseySkuId} onChange={(e) => setJerseySkuId(e.target.value)}>
-            <option value="">Choose jersey size…</option>
-            {jerseyOptions.map((m) => <option key={m.id} value={m.id} disabled={m.stock <= 0}>{m.item}, {m.size} ({m.stock} in stock)</option>)}
-          </select>
+          <div style={{ marginBottom: 12 }}><MerchSelect options={jerseyOptions} value={jerseySkuId} onChange={setJerseySkuId} placeholder="Choose jersey size…" /></div>
           <label className="bam-label">Shorts (kit)</label>
-          <select className="bam-input" style={{ marginBottom: 16 }} value={shortSkuId} onChange={(e) => setShortSkuId(e.target.value)}>
-            <option value="">Choose shorts size…</option>
-            {shortOptions.map((m) => <option key={m.id} value={m.id} disabled={m.stock <= 0}>{m.item}, {m.size} ({m.stock} in stock)</option>)}
-          </select>
+          <div style={{ marginBottom: 16 }}><MerchSelect options={shortOptions} value={shortSkuId} onChange={setShortSkuId} placeholder="Choose shorts size…" /></div>
           <p style={{ fontSize: 11, color: "var(--muted)", marginTop: -10, marginBottom: 16 }}>One of each will be deducted from inventory automatically.</p>
         </>
       ) : isSeason ? (

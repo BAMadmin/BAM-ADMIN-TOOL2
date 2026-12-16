@@ -3,6 +3,29 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "4.6.0",
+    date: "16 Dec 2026",
+    title: "Archive players and neater item picker",
+    changes: [
+      "Players: the Delete button is now Archive. An archived player is hidden from every list (players, attendance, sales, match days, dashboard counts) but all of their history is kept. Nothing is lost.",
+      "Players: new Archived tab shows who was archived, when and by whom, with a Restore button to bring a player back.",
+      "Archived players still show by name in past sales, payments, attendance exports and the Activity Log.",
+      "Dashboard attendance: the day headings now show the date on top and the day name below, for example Dec 14 over Mon.",
+      "Daily Sales and camp kits: the item dropdown now lists each item once. Click an item to open its sizes, which are always in order and written as Kids XS, Kids S, Kids M, Kids L, Kids XL, Adult S, Adult M, Adult L, Adult XL. Stock and price are lined up, and sizes with no stock are greyed out.",
+      "Sizes are shown this way everywhere in the app (Merchandise, Inventory, Dashboard low stock, Activity Log, exports). Socks and one size items stay as they are.",
+    ],
+  },
+  {
+    version: "4.5.1",
+    date: "16 Dec 2026",
+    title: "Neater item dropdowns",
+    changes: [
+      "Daily Sales and Enrollment (camp kits): the item dropdowns now show each item as a heading with its sizes underneath, always in order: XS Kids, S Kids, M Kids, L Kids, XL Kids, then S Adult, M Adult, L Adult, XL Adult (socks: S, M, L, XL).",
+      "Stock and price are lined up in columns so the list is easy to scan. Items that are out of stock are greyed out and marked.",
+      "Size ordering also copes with sizes typed in a different way, such as Kids S or numbers like 8 and 10.",
+    ],
+  },
+  {
     version: "4.5.0",
     date: "15 Dec 2026",
     title: "Activity Log",
