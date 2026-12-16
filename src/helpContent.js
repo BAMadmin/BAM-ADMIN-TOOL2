@@ -519,6 +519,11 @@ export const HELP_SECTIONS = [
    },
    {
     "t": "step",
+    "n": "2a.",
+    "x": "To change the order of your items, use the small up and down arrows at the left of each item heading. The order is used everywhere: Merchandise, Inventory and the Daily Sales dropdown. To rename a whole item, click the pencil icon in its heading. All its sizes are renamed together and past sales keep the old name."
+   },
+   {
+    "t": "step",
     "n": "3.",
     "x": "To add a photo, click Add photo in the item header and pick an image from your computer or phone. One photo covers every size of that item. Use Change photo to replace it, or the bin icon to remove it."
    },

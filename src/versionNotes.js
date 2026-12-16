@@ -3,6 +3,16 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "4.7.0",
+    date: "16 Dec 2026",
+    title: "Choose the order of merchandise items",
+    changes: [
+      "Merchandise: each item heading has up and down arrows to set the order of your items (for example Jersey Red, Jersey Blue, Shorts, Jackets, Socks, Bags). The order is used in Merchandise, Inventory and the Daily Sales dropdown.",
+      "Merchandise: new Rename button on each item heading. It renames every size of the item at once. Past sales keep the name they were sold under.",
+      "New items are added at the end of the list. Move them up with the arrows.",
+    ],
+  },
+  {
     version: "4.6.0",
     date: "16 Dec 2026",
     title: "Archive players and neater item picker",

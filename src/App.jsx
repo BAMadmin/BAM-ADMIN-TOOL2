@@ -105,7 +105,7 @@ const ORD = ["1st", "2nd", "3rd", "4th"];
 const sessionName = (n) => (ORD[n - 1] || n + "th") + " session";
 const locSessions = (loc) => Math.max(1, Number(loc && loc.sessions_per_day) || 1);
 const parseTraining = (colKey) => { const [, locId, n] = colKey.split(":"); return { locId, n: Number(n) || 1 }; };
-const sortMerch = (rows) => [...rows].sort((a, b) => String(a.item).localeCompare(String(b.item)) || sizeRank(a.size) - sizeRank(b.size) || String(a.size).localeCompare(String(b.size)));
+const sortMerch = (rows) => [...rows].sort((a, b) => (a.item_order ?? 9999) - (b.item_order ?? 9999) || String(a.item).localeCompare(String(b.item)) || sizeRank(a.size) - sizeRank(b.size) || String(a.size).localeCompare(String(b.size)));
 
 function squareCropResize(file, size = 400) {
   return new Promise((resolve, reject) => {
@@ -898,7 +898,32 @@ function ClubApp({ user }) {
     await fetchCore();
   };
   const addProductBulk = async (item, price, sizes, initialStock) => {
-    await supabase.from("merchandise").insert(sizes.map((size) => ({ item, size, price, stock: initialStock })));
+    const same = merch.find((m) => m.item === item);
+    const order = same && same.item_order != null ? same.item_order : Math.max(0, ...merch.map((m) => m.item_order || 0)) + 1;
+    let res = await supabase.from("merchandise").insert(sizes.map((size) => ({ item, size, price, stock: initialStock, item_order: order })));
+    if (res.error && /item_order/.test(res.error.message)) res = await supabase.from("merchandise").insert(sizes.map((size) => ({ item, size, price, stock: initialStock })));
+    if (res.error) alert("Could not add product: " + res.error.message);
+    await fetchCore();
+  };
+  const itemNames = () => { const out = []; merch.forEach((m) => { if (!out.includes(m.item)) out.push(m.item); }); return out; };
+  const moveItem = async (itemName, dir) => {
+    const names = itemNames(); const i = names.indexOf(itemName); const j = i + dir;
+    if (i < 0 || j < 0 || j >= names.length) return;
+    [names[i], names[j]] = [names[j], names[i]];
+    for (let k = 0; k < names.length; k++) {
+      const cur = merch.find((m) => m.item === names[k]);
+      if (cur && cur.item_order === k + 1) continue;
+      const { error } = await supabase.from("merchandise").update({ item_order: k + 1 }).eq("item", names[k]);
+      if (error) { alert("Could not change the order: " + error.message + "\n\nIf this is the first time, run migration_item_order.sql in Supabase."); break; }
+    }
+    await fetchCore();
+  };
+  const renameItem = async (oldName) => {
+    const nn = (prompt("New name for this item (all sizes will be renamed):", oldName) || "").trim();
+    if (!nn || nn === oldName) return;
+    if (merch.some((m) => m.item === nn)) { alert("There is already an item called " + nn + "."); return; }
+    const { error } = await supabase.from("merchandise").update({ item: nn }).eq("item", oldName);
+    if (error) { alert("Could not rename: " + error.message); return; }
     await fetchCore();
   };
   const deleteMerch = async (id) => { await supabase.from("merchandise").delete().eq("id", id); await fetchCore(); };
@@ -1034,7 +1059,7 @@ function ClubApp({ user }) {
         {tab === "attendance" && <AttendanceTab players={players} allPlayers={allPlayers} enrollments={enrollments} packages={packages} locations={locations} user={user} onDataChanged={fetchCore} />}
         {tab === "packages" && <PackagesTab packages={packages} enrollments={enrollments} onAdd={() => setPackageModal({ sortOrder: Math.max(0, ...packages.map((p) => p.sort_order || 0)) + 1 })} onEdit={(p) => setPackageModal(p)} onDelete={deletePackage} />}
         {tab === "locations" && <LocationsTab locations={locations} onAdd={() => setLocationModal({ sortOrder: Math.max(0, ...locations.map((l) => l.sort_order || 0)) + 1 })} onEdit={(l) => setLocationModal(l)} onDelete={deleteLocation} />}
-        {tab === "merch" && <MerchTab merch={merch} onAdd={() => setMerchModal({ bulk: true })} onEdit={(m) => setMerchModal(m)} onDelete={deleteMerch} onPhoto={uploadMerchPhoto} onRemovePhoto={removeMerchPhoto} />}
+        {tab === "merch" && <MerchTab merch={merch} onAdd={() => setMerchModal({ bulk: true })} onEdit={(m) => setMerchModal(m)} onDelete={deleteMerch} onPhoto={uploadMerchPhoto} onRemovePhoto={removeMerchPhoto} onMove={moveItem} onRename={renameItem} />}
         {tab === "inventory" && <InventoryTab merch={merch} onAddStock={(m) => setStockModal(m)} onRemoveStock={(m) => setRemoveStockModal(m)} />}
         {tab === "sales" && <SalesTab players={players} allPlayers={allPlayers} merch={merch} user={user} onSaleRecorded={fetchCore} />}
         {tab === "matchdays" && <MatchDaysTab players={players} allPlayers={allPlayers} user={user} />}
@@ -2754,7 +2779,7 @@ function LocationModal({ loc, onClose, onSave }) {
 }
 
 /* ------------------------------- Merchandise -------------------------------- */
-function MerchTab({ merch, onAdd, onEdit, onDelete, onPhoto, onRemovePhoto }) {
+function MerchTab({ merch, onAdd, onEdit, onDelete, onPhoto, onRemovePhoto, onMove, onRename }) {
   const grouped = {};
   merch.forEach((m) => { (grouped[m.item] = grouped[m.item] || []).push(m); });
   return (
@@ -2766,11 +2791,16 @@ function MerchTab({ merch, onAdd, onEdit, onDelete, onPhoto, onRemovePhoto }) {
       <div className="bam-card" style={{ padding: 12, marginBottom: 16, background: "#E9EFF9" }}>
         <strong>Full Kit (Jersey and Short)</strong> · {fmtMoney(FULL_KIT_PRICE)} · built from any jersey + shorts variant, sold from the Daily Sales tab. Stock is deducted from those individual items.
       </div>
-      {Object.keys(grouped).sort().map((itemName) => (
+      {Object.keys(grouped).map((itemName, idx, arr) => (
         <div key={itemName} className="bam-card" style={{ marginBottom: 14, overflow: "hidden" }}>
           <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--line)", background: "#F9FAFD", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <button title="Move item up" className="bam-btn bam-btn-ghost" style={{ padding: 3 }} disabled={idx === 0} onClick={() => onMove(itemName, -1)}><ChevronDown size={14} style={{ transform: "rotate(180deg)" }} /></button>
+              <button title="Move item down" className="bam-btn bam-btn-ghost" style={{ padding: 3 }} disabled={idx === arr.length - 1} onClick={() => onMove(itemName, 1)}><ChevronDown size={14} /></button>
+            </div>
             <Thumb url={itemPhotoFor(merch, itemName)} size={56} />
             <div style={{ fontWeight: 500, fontSize: 14.5, flex: 1, minWidth: 140 }}>{itemName}</div>
+            <button title="Rename item" className="bam-btn bam-btn-ghost" style={{ padding: 7 }} onClick={() => onRename(itemName)}><Pencil size={13} /></button>
             <label className="bam-btn bam-btn-ghost" style={{ cursor: "pointer" }}>
               <Camera size={14} /> {itemPhotoFor(merch, itemName) ? "Change photo" : "Add photo"}
               <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if (f) onPhoto(itemName, f); }} />
@@ -2871,7 +2901,7 @@ function InventoryTab({ merch, onAddStock, onRemoveStock }) {
 
   const exportCSV = () => {
     const rows = [["Item", "Size", "Price", "Remaining Stock", "Last Restocked"]];
-    Object.keys(grouped).sort().forEach((itemName) => grouped[itemName].forEach((m) => {
+    Object.keys(grouped).forEach((itemName) => grouped[itemName].forEach((m) => {
       const lr = lastRestock(m.id);
       rows.push([itemName, displaySize(m.size), m.price, m.stock, lr ? fmtDateTime(lr.created_at) : ""]);
     }));
@@ -2901,7 +2931,7 @@ function InventoryTab({ merch, onAddStock, onRemoveStock }) {
           ) : <div style={{ fontSize: 13, color: "#9494AA" }}>No stock activity logged yet.</div>}
         </div>
       </div>
-      {Object.keys(grouped).sort().map((itemName) => (
+      {Object.keys(grouped).map((itemName) => (
         <div key={itemName} className="bam-card" style={{ marginBottom: 14, overflow: "hidden" }}>
           <div style={{ padding: "10px 14px", fontWeight: 500, fontSize: 14.5, borderBottom: "1px solid var(--line)", background: "#F9FAFD" }}>{itemName}</div>
           <div style={{ display: "flex", alignItems: "stretch", flexWrap: "wrap" }}>
