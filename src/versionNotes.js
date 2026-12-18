@@ -3,6 +3,14 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "4.7.1",
+    date: "17 Dec 2026",
+    title: "Enrollment tab fix",
+    changes: [
+      "Fixed the Enrollment tab (revenue list) staying on Loading since 4.6.0. It now shows transactions again.",
+    ],
+  },
+  {
     version: "4.7.0",
     date: "16 Dec 2026",
     title: "Choose the order of merchandise items",

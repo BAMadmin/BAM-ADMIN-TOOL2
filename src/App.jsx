@@ -3313,7 +3313,7 @@ function RevenueTab({ players }) {
   const [totalToday, setTotalToday] = useState(0);
   const [totalMonth, setTotalMonth] = useState(0);
   const [totalAllTime, setTotalAllTime] = useState(0);
-  const playerName = (id) => (allPlayers || players).find((p) => p.id === id)?.name || "Unknown";
+  const playerName = (id) => players.find((p) => p.id === id)?.name || "Unknown";
   const today = todayStr();
   const thisMonth = today.slice(0, 7);
 
