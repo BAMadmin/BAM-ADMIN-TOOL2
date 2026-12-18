@@ -35,6 +35,7 @@ const age = (birthDate) => {
   return a;
 };
 function enrollmentStatus(enr, asOf) {
+  if (enr.refunded_at) return "refunded";
   if (enr.credits !== null && enr.credits_remaining <= 0) return "used-up";
   if (daysBetween(asOf, enr.expiry_date) < 0) return "expired";
   return "active";
@@ -399,7 +400,7 @@ function Avatar({ player, size = 32 }) {
 }
 
 function Modal({ title, onClose, children, wide, size }) {
-  const width = size === "xl" ? "92vw" : wide ? 680 : 460;
+  const width = size === "xl" ? "92vw" : size === "lg" ? "min(900px, 94vw)" : wide ? 680 : 460;
   const maxWidth = size === "xl" ? 1600 : undefined;
   return (
     <div className="bam-modal-overlay" onClick={onClose}>
@@ -661,6 +662,7 @@ function ClubApp({ user }) {
   const [parentModal, setParentModal] = useState(null);
   const [enrollModal, setEnrollModal] = useState(null);
   const [extendModal, setExtendModal] = useState(null);
+  const [refundModal, setRefundModal] = useState(null);
   const [dayModal, setDayModal] = useState(null);
   const [merchModal, setMerchModal] = useState(null);
   const [stockModal, setStockModal] = useState(null);
@@ -1053,18 +1055,18 @@ function ClubApp({ user }) {
             onAdd={() => setPlayerModal({})} onEdit={(p) => setPlayerModal(p)}
             onArchive={(p) => { if (confirm(`Archive ${p.name}?\n\nThey will be hidden from every list, but their history stays safe. You can restore them anytime from the Archived tab on the Players page.`)) archivePlayer(p.id); }}
             onRestore={(p) => restorePlayer(p.id)}
-            onEnroll={(id) => setEnrollModal(id)} onPayTerm={payNextTerm} onExtend={(enr) => setExtendModal(enr)} profileName={profileName} />
+            onEnroll={(id) => setEnrollModal(id)} onPayTerm={payNextTerm} onExtend={(enr) => setExtendModal(enr)} onRefund={(enr) => setRefundModal(enr)} profileName={profileName} />
         )}
         {tab === "parents" && <ParentsTab parents={parents} players={players} onAdd={() => setParentModal({})} onEdit={(p) => setParentModal(p)} onDelete={deleteParent} />}
         {tab === "attendance" && <AttendanceTab players={players} allPlayers={allPlayers} enrollments={enrollments} packages={packages} locations={locations} user={user} onDataChanged={fetchCore} />}
         {tab === "packages" && <PackagesTab packages={packages} enrollments={enrollments} onAdd={() => setPackageModal({ sortOrder: Math.max(0, ...packages.map((p) => p.sort_order || 0)) + 1 })} onEdit={(p) => setPackageModal(p)} onDelete={deletePackage} />}
         {tab === "locations" && <LocationsTab locations={locations} onAdd={() => setLocationModal({ sortOrder: Math.max(0, ...locations.map((l) => l.sort_order || 0)) + 1 })} onEdit={(l) => setLocationModal(l)} onDelete={deleteLocation} />}
         {tab === "merch" && <MerchTab merch={merch} onAdd={() => setMerchModal({ bulk: true })} onEdit={(m) => setMerchModal(m)} onDelete={deleteMerch} onPhoto={uploadMerchPhoto} onRemovePhoto={removeMerchPhoto} onMove={moveItem} onRename={renameItem} />}
-        {tab === "inventory" && <InventoryTab merch={merch} onAddStock={(m) => setStockModal(m)} onRemoveStock={(m) => setRemoveStockModal(m)} />}
+        {tab === "inventory" && <InventoryHub merch={merch} allPlayers={allPlayers} onAddStock={(m) => setStockModal(m)} onRemoveStock={(m) => setRemoveStockModal(m)} onChanged={fetchCore} profileName={profileName} />}
         {tab === "sales" && <SalesTab players={players} allPlayers={allPlayers} merch={merch} user={user} onSaleRecorded={fetchCore} />}
         {tab === "matchdays" && <MatchDaysTab players={players} allPlayers={allPlayers} user={user} />}
         {tab === "revenue" && <RevenueTab players={allPlayers} />}
-        {tab === "activity" && <ActivityTab profiles={profiles} players={allPlayers} parents={parents} locations={locations} packages={packages} profileName={profileName} />}
+        {tab === "activity" && <ActivityTab profiles={profiles} players={allPlayers} parents={parents} locations={locations} packages={packages} merch={merch} profileName={profileName} />}
         {tab === "help" && <HelpTab />}
       </div>
 
@@ -1073,6 +1075,7 @@ function ClubApp({ user }) {
       {playerModal && <PlayerModal player={playerModal} parents={parents} onClose={() => setPlayerModal(null)} onSave={async (p) => { await upsertPlayer(p); setPlayerModal(null); }} onNewParent={() => setParentModal({})} onUploadPhoto={uploadPlayerPhoto} />}
       {parentModal && <ParentModal parent={parentModal} onClose={() => setParentModal(null)} onSave={async (p) => { await upsertParent(p); setParentModal(null); }} />}
       {enrollModal && <EnrollModal player={playerById(enrollModal)} packages={packages} merch={merch} onClose={() => setEnrollModal(null)} onSave={async (pkgId, start, kit, options) => { await enrollPlayer(enrollModal, pkgId, start, kit, options); setEnrollModal(null); }} />}
+      {refundModal && <RefundPackageModal enr={refundModal} playerName={((allPlayers.find((p) => p.id === refundModal.player_id)) || {}).name || "Player"} onClose={() => setRefundModal(null)} onSaved={async () => { setRefundModal(null); await fetchCore(); }} />}
       {extendModal && <ExtendExpiryModal enr={extendModal} pkg={packages.find((p) => p.id === extendModal.package_id)} onClose={() => setExtendModal(null)} onSave={async (f) => { const n = await extendEnrollment(extendModal, f); setExtendModal(null); if (n) alert(`Extension saved. ${n} past attendance record(s) were credited to this package.`); }} />}
       {packageModal && <PackageModal pkg={packageModal} onClose={() => setPackageModal(null)} onSave={async (p) => { await upsertPackage(p); setPackageModal(null); }} />}
       {locationModal && <LocationModal loc={locationModal} onClose={() => setLocationModal(null)} onSave={async (l) => { await upsertLocation(l); setLocationModal(null); }} />}
@@ -1171,7 +1174,7 @@ function Dashboard({ players, allPlayers, parents, enrollments, merch, packages,
 
   const activeEnrs = enrollments.filter((e) => enrollmentStatus(e, today) === "active" && e.start_date <= today);
   const activeCount = players.filter((p) => activeEnrollmentFor(enrollments, p.id, today)).length;
-  const lowStock = merch.filter((m) => m.stock <= 3);
+  const lowStock = merch.filter((m) => m.stock <= (m.critical_level != null ? m.critical_level : 3));
   const playerName = (id) => ((allPlayers || players).find((p) => p.id === id) || {}).name || "Unknown player";
   const pkgCategory = (e) => (packages.find((p) => p.id === e.package_id) || {}).category;
   const isNonCamp = (e) => !["camp", "special_program"].includes(pkgCategory(e));
@@ -1372,7 +1375,7 @@ function Dashboard({ players, allPlayers, parents, enrollments, merch, packages,
         </div>
         <div className="bam-card bam-fu">
           <h4>Low merchandise stock</h4>
-          <div className="d">Items with 3 or fewer left</div>
+          <div className="d">Items at or below their critical level</div>
           {lowStock.length === 0 && <div style={{ color: "var(--muted)", fontSize: 12.5, padding: "6px 0" }}>All items well stocked.</div>}
           {lowStock.slice(0, 8).map((m) => (
             <div key={m.id} className="bam-fu-row">
@@ -1411,7 +1414,7 @@ function Dashboard({ players, allPlayers, parents, enrollments, merch, packages,
 }
 
 /* --------------------------------- Players --------------------------------- */
-function PlayersTab({ players, archivedPlayers, enrollments, packages, parentById, search, setSearch, onAdd, onEdit, onArchive, onRestore, onEnroll, onPayTerm, onExtend, profileName }) {
+function PlayersTab({ players, archivedPlayers, enrollments, packages, parentById, search, setSearch, onAdd, onEdit, onArchive, onRestore, onEnroll, onPayTerm, onExtend, onRefund, profileName }) {
   const [expanded, setExpanded] = useState(null);
   const [showArchived, setShowArchived] = useState(false);
   const [reportPlayer, setReportPlayer] = useState(null);
@@ -1547,7 +1550,7 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
                       </div>
                     </td>
                   </tr>
-                  {isOpen && <tr><td colSpan={8} style={{ background: "#F9F9FC" }}><PlayerDetail player={p} enrollments={enrollments.filter((e) => e.player_id === p.id)} packages={packages} onPayTerm={onPayTerm} onExtend={onExtend} profileName={profileName} /></td></tr>}
+                  {isOpen && <tr><td colSpan={8} style={{ background: "#F9F9FC" }}><PlayerDetail player={p} enrollments={enrollments.filter((e) => e.player_id === p.id)} packages={packages} onPayTerm={onPayTerm} onExtend={onExtend} onRefund={onRefund} profileName={profileName} /></td></tr>}
                 </React.Fragment>
               );
             })}
@@ -1561,7 +1564,7 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
   );
 }
 
-function PlayerDetail({ player, enrollments, packages, onPayTerm, onExtend, profileName }) {
+function PlayerDetail({ player, enrollments, packages, onPayTerm, onExtend, onRefund, profileName }) {
   const [extensions, setExtensions] = useState([]);
   const expiryKey = enrollments.map((e) => e.expiry_date + e.credits_remaining).join("|");
   useEffect(() => {
@@ -1592,14 +1595,14 @@ function PlayerDetail({ player, enrollments, packages, onPayTerm, onExtend, prof
         {hist.length === 0 && <div style={{ fontSize: 13, color: "#9494AA" }}>No enrollments yet.</div>}
         {hist.map((e) => {
           const status = enrollmentStatus(e, todayStr());
-          const color = status === "active" ? "var(--blue)" : status === "expired" ? "var(--red)" : "#8A6D1F";
+          const color = status === "active" ? "var(--blue)" : (status === "expired" || status === "refunded") ? "var(--red)" : "#8A6D1F";
           return (
             <div key={e.id} style={{ fontSize: 13, padding: "6px 0", borderBottom: "1px solid var(--line)" }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}><strong>{e.package_name}</strong><span style={{ color, fontWeight: 700, textTransform: "capitalize" }}>{status.replace("-", " ")}</span></div>
               <div style={{ color: "var(--muted)" }}>{fmtDate(e.start_date)} → {fmtDate(e.expiry_date)} · {e.credits !== null ? `${e.credits_remaining}/${e.credits} credits` : "Unlimited"}</div>
               <div style={{ color: "#9494AA", fontSize: 11 }}>Enrolled by {profileName(e.created_by)} · {fmtDateTime(e.created_at)}</div>
               {(() => { const pk = packages.find((p) => p.id === e.package_id); return !(pk && (pk.category === "camp")) ? (
-                <div style={{ marginTop: 4 }}><button className="bam-btn bam-btn-ghost" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => onExtend(e)}>Extend expiry</button></div>
+                <div style={{ marginTop: 4 }}><button className="bam-btn bam-btn-ghost" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => onExtend(e)}>Extend expiry</button>{" "}<button className="bam-btn bam-btn-ghost" style={{ padding: "2px 8px", fontSize: 12 }} onClick={() => onRefund && onRefund(e)}>Refund a package</button></div>
               ) : null; })()}
               {extensions.filter((x) => x.enrollment_id === e.id).map((x) => (
                 <div key={x.id} style={{ marginTop: 4, padding: "4px 8px", background: "#FFF8E5", borderLeft: "3px solid var(--yellow)", fontSize: 12 }}>
@@ -1655,14 +1658,16 @@ const ACT_GROUPS = [
   { id: "stock", label: "Stock changes", tables: ["stock_log"] },
   { id: "people", label: "Players and parents", tables: ["players", "parents"] },
   { id: "setup", label: "Packages, locations, merchandise", tables: ["packages", "locations", "merchandise"] },
+  { id: "supply", label: "Orders and printer", tables: ["supply_orders", "supply_jobs", "supply_events", "supply_issues"] },
+  { id: "refunds", label: "Refunds and returns", tables: ["refunds", "sale_returns"] },
 ];
-const ACT_TABLE_LABEL = { sales: "Sale", enrollments: "Enrollment", payment_log: "Package payment", enrollment_extensions: "Extension", match_payments: "Match day payment", attendance: "Attendance", stock_log: "Stock", players: "Player", parents: "Parent", packages: "Package", locations: "Location", merchandise: "Merchandise" };
+const ACT_TABLE_LABEL = { sales: "Sale", enrollments: "Enrollment", payment_log: "Package payment", enrollment_extensions: "Extension", match_payments: "Match day payment", attendance: "Attendance", stock_log: "Stock", players: "Player", parents: "Parent", packages: "Package", locations: "Location", merchandise: "Merchandise", supply_orders: "Order", supply_jobs: "Printer trip", supply_events: "Supply movement", supply_issues: "Issue", refunds: "Refund", sale_returns: "Return" };
 const ACT_ACTION = { insert: { label: "Added", bg: "#E9EFF9", fg: "#154284" }, update: { label: "Edited", bg: "#FFF6DC", fg: "#8A6D1F" }, delete: { label: "Deleted", bg: "#FBEAE9", fg: "#CF122D" } };
 const ACT_FIELD = { name: "Name", nickname: "Nickname", birth_date: "Birth date", parent_id: "Parent", phone: "Phone", email: "Email", photo_url: "Photo", start_date: "Start date", expiry_date: "Expiry date", credits: "Credits", amount: "Amount", discount: "Discount", price: "Price", stock: "Stock", item: "Item", size: "Size", sort_order: "Order", sessions_per_day: "Sessions per day", package_name: "Package", note: "Note", date: "Date", total: "Total", subtotal: "Subtotal", lines: "Items", terms: "Payments", plan: "Plan", active: "Active", session_type: "Session type", no_credit: "No credit deduction", shared_credit: "Shares the day's credit", session_no: "Session" };
 const ACT_HIDDEN = ["id", "created_at", "created_by", "updated_at", "updated_by", "archived_by"];
 const ordinalSession = (n) => (n === 1 ? "1st session" : n === 2 ? "2nd session" : n === 3 ? "3rd session" : n + "th session");
 
-function ActivityTab({ profiles, players, parents, locations, packages, profileName }) {
+function ActivityTab({ profiles, players, parents, locations, packages, merch = [], profileName }) {
   const today = todayStr();
   const [from, setFrom] = useState(addDays(today, -6));
   const [to, setTo] = useState(today);
@@ -1768,6 +1773,31 @@ function ActivityTab({ profiles, players, parents, locations, packages, profileN
       const nm = `${d.item || "item"}${d.size ? " " + displaySize(d.size) : ""}`;
       text = A === "insert" ? `Added merchandise ${nm}` : A === "delete" ? `Deleted merchandise ${nm}` : `Edited merchandise ${nm}`;
       detail = ch;
+    } else if (t === "supply_orders") {
+      text = A === "insert" ? `Placed order ${d.order_no}${d.supplier ? " with " + d.supplier : ""}` : A === "delete" ? `Deleted order ${d.order_no}` : (r.new_data?.closed_at && !r.old_data?.closed_at) ? `Closed order ${d.order_no}` : `Edited order ${d.order_no}`;
+      detail = A === "insert" ? `${d.tracking_no ? "Tracking " + d.tracking_no : ""}${d.expected_date ? ", expected " + fmtDate(d.expected_date) : ""}` : "";
+    } else if (t === "supply_jobs") {
+      text = A === "insert" ? `Sent items to the printer${d.printer ? ", " + d.printer : ""}` : `${A === "delete" ? "Deleted" : "Edited"} a printer trip`;
+      detail = d.expected_date ? `Expected back ${fmtDate(d.expected_date)}` : "";
+    } else if (t === "supply_events") {
+      const m = merch.find((x) => x.id === d.sku_id);
+      const nm = m ? `${m.item}, ${displaySize(m.size)}` : "an item";
+      const T = { receive_good_print: "Received for printing", receive_good_ready: "Received, added to On hand", receive_rejected: "Received damaged or wrong", send_print: "Sent to printer", return_print_good: "Back from printer, added to On hand", return_print_reject: "Back from printer, misprinted", print_writeoff: "Lost at the printer", customer_return_hold: "Customer return put on hold", hold_to_printer: "Sent held items back to printer", hold_to_stock: "Fixed items put back On hand", hold_writeoff: "Wrote off held items", hold_replacement: "Replacement expected from supplier" };
+      text = `${T[d.type] || d.type}: ${nm}`;
+      detail = `${d.qty} piece${Number(d.qty) === 1 ? "" : "s"}${d.event_date ? ", " + fmtDate(d.event_date) : ""}`;
+    } else if (t === "supply_issues") {
+      const m = merch.find((x) => x.id === d.sku_id);
+      const nm = m ? `${m.item}, ${displaySize(m.size)}` : "an item";
+      const K = { supplier_shortage: "Short delivery", supplier_reject: "Damaged or wrong from supplier", printer_shortage: "Printer shortage", printer_reject: "Misprint", customer_return: "Customer return" };
+      text = A === "insert" ? `Issue opened, ${K[d.kind] || d.kind}: ${nm}` : r.new_data?.status === "resolved" ? `Issue resolved, ${K[d.kind] || d.kind}: ${nm}` : r.new_data?.status === "reported" && r.old_data?.status !== "reported" ? `Marked as reported, ${K[d.kind] || d.kind}: ${nm}` : `Updated issue, ${K[d.kind] || d.kind}: ${nm}`;
+      detail = `${d.qty_original || d.qty} piece${Number(d.qty_original || d.qty) === 1 ? "" : "s"}${d.resolution ? ", " + d.resolution : ""}`;
+    } else if (t === "refunds") {
+      text = `Refund of ${money(d.amount)} to ${pn}`;
+      detail = `${d.kind === "sale" ? "Merchandise" : "Package"}${d.reason ? ", " + d.reason : ""}${d.refund_date ? ", " + fmtDate(d.refund_date) : ""}`;
+    } else if (t === "sale_returns") {
+      const m = merch.find((x) => x.id === d.sku_id);
+      text = `Return: ${m ? m.item + ", " + displaySize(m.size) : "an item"} x${d.qty}`;
+      detail = `${d.resolution === "refund" ? "Cash refund" : "Replaced"}${d.reason ? ", " + d.reason : ""}${d.goes_to === "hold" ? ", put on hold" : ", back On hand"}`;
     } else {
       text = `${A} ${t}`;
     }
@@ -2887,7 +2917,806 @@ function AddProductModal({ onClose, onSave }) {
 }
 
 /* -------------------------------- Inventory (recent restock log) --------------------------------- */
-function InventoryTab({ merch, onAddStock, onRemoveStock }) {
+/* ============================ Inventory hub: stock, orders, outlook, issues ============================ */
+const TONES = { blue: ["#E9EFF9", "#154284"], yellow: ["#FFF6DC", "#8A6D1F"], red: ["#FBEAE9", "#CF122D"], grey: ["#EEF0F6", "#666982"], green: ["#E6F3EC", "#1E6B45"] };
+const Pill = ({ tone = "grey", children }) => <span className="bam-badge" style={{ background: TONES[tone][0], color: TONES[tone][1], whiteSpace: "nowrap" }}>{children}</span>;
+const ISSUE_LABEL = { supplier_shortage: "Short delivery", supplier_reject: "Damaged or wrong", printer_shortage: "Printer shortage", printer_reject: "Misprint", customer_return: "Customer return" };
+const ISSUE_TONE = { supplier_shortage: "yellow", supplier_reject: "red", printer_shortage: "yellow", printer_reject: "red", customer_return: "red" };
+const ISSUE_STATUS = { to_report: ["red", "To report"], reported: ["blue", "Reported"], resolved: ["grey", "Resolved"] };
+const skuLabel = (m) => (m ? `${m.item}, ${displaySize(m.size)}` : "Unknown item");
+const num = (v) => { const n = parseInt(v, 10); return isNaN(n) || n < 0 ? 0 : n; };
+const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+
+async function callRpc(name, args) {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) {
+    const missing = /schema cache|does not exist|Could not find the function|42883|PGRST202/i.test(error.message + (error.code || ""));
+    alert(error.message + (missing ? "\n\nIf this is the first time, run migration_supply_chain.sql in Supabase." : ""));
+    return { ok: false };
+  }
+  return { ok: true, data };
+}
+function groupByItem(rows) {
+  const out = [];
+  rows.forEach((m) => { let g = out.find((x) => x.item === m.item); if (!g) { g = { item: m.item, rows: [] }; out.push(g); } g.rows.push(m); });
+  return out;
+}
+const NumBox = ({ value, onChange, max, width = 70 }) => (
+  <input type="number" min="0" max={max} className="bam-input" style={{ width, padding: "5px 8px", textAlign: "right" }} value={value} onChange={(e) => onChange(e.target.value)} />
+);
+
+function InventoryHub({ merch, allPlayers, onAddStock, onRemoveStock, onChanged, profileName }) {
+  const [view, setView] = useState("stock");
+  const [pools, setPools] = useState({});
+  const [issues, setIssues] = useState([]);
+  const [ready, setReady] = useState(true);
+  const [modal, setModal] = useState(null);
+  const [version, setVersion] = useState(0);
+
+  const reload = async () => {
+    const [p, i] = await Promise.all([
+      supabase.from("supply_pools").select("*"),
+      supabase.from("supply_issues").select("*").order("created_at", { ascending: false }).limit(500),
+    ]);
+    if (p.error || i.error) { setReady(false); return; }
+    setReady(true);
+    const map = {}; (p.data || []).forEach((r) => { map[r.sku_id] = r; });
+    setPools(map); setIssues(i.data || []); setVersion((v) => v + 1);
+  };
+  useEffect(() => { reload(); }, []);
+  const afterChange = async () => { setModal(null); await reload(); await onChanged(); };
+  const openIssues = issues.filter((i) => i.status !== "resolved");
+  const tabs = [["stock", "Stock"], ["orders", "Orders"], ["outlook", "Outlook"], ["issues", "Issues"]];
+
+  return (
+    <div>
+      <div style={{ marginBottom: 14 }}>
+        <h2 className="bam-display" style={{ fontSize: 21, marginBottom: 4 }}>Inventory</h2>
+        <p style={{ color: "var(--muted)", marginTop: 0 }}>Where every item is, from the supplier to your shelf.</p>
+      </div>
+      <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
+        {tabs.map(([id, label]) => (
+          <button key={id} className="bam-btn" style={{ background: view === id ? "var(--navy)" : "#fff", color: view === id ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }} onClick={() => setView(id)}>
+            {label}{id === "issues" && openIssues.length > 0 && <span style={{ marginLeft: 6, background: "var(--red)", color: "#fff", borderRadius: 10, padding: "0 7px", fontSize: 11 }}>{openIssues.length}</span>}
+          </button>
+        ))}
+      </div>
+      {!ready && view !== "stock" && (
+        <div className="bam-card" style={{ padding: 18, marginBottom: 16, borderLeft: "3px solid var(--red)" }}>
+          Supply tracking is not set up yet. Run <strong>migration_supply_chain.sql</strong> in Supabase (SQL Editor), then refresh this page.
+        </div>
+      )}
+      {view === "stock" && <InventoryTab merch={merch} pools={pools} embedded onAddStock={onAddStock} onRemoveStock={onRemoveStock} />}
+      {view === "orders" && ready && <OrdersView merch={merch} pools={pools} issues={issues} version={version} setModal={setModal} profileName={profileName} />}
+      {view === "outlook" && ready && <OutlookView merch={merch} pools={pools} onChanged={onChanged} />}
+      {view === "issues" && ready && <IssuesView issues={issues} merch={merch} allPlayers={allPlayers} setModal={setModal} onChanged={afterChange} profileName={profileName} />}
+      {modal === "order" && <NewOrderModal merch={merch} onClose={() => setModal(null)} onSaved={afterChange} />}
+      {modal && modal.receive && <ReceiveDeliveryModal merch={merch} orderId={modal.orderId} onClose={() => setModal(null)} onSaved={afterChange} />}
+      {modal === "send" && <SendToPrinterModal merch={merch} pools={pools} onClose={() => setModal(null)} onSaved={afterChange} />}
+      {modal === "fromprinter" && <ReceiveFromPrinterModal merch={merch} pools={pools} onClose={() => setModal(null)} onSaved={afterChange} />}
+      {modal && modal.resolve && <ResolveIssueModal issue={modal.resolve} merch={merch} pools={pools} onClose={() => setModal(null)} onSaved={afterChange} />}
+    </div>
+  );
+}
+
+/* ---------------------------------- Orders ---------------------------------- */
+function OrdersView({ merch, pools, issues, version, setModal }) {
+  const [orders, setOrders] = useState([]);
+  const [lines, setLines] = useState([]);
+  const [jobs, setJobs] = useState([]);
+  const [jobProg, setJobProg] = useState([]);
+  const [open, setOpen] = useState(null);
+  const skuById = (id) => merch.find((m) => m.id === id);
+
+  const load = async () => {
+    const o = await supabase.from("supply_orders").select("*").order("created_at", { ascending: false }).limit(60);
+    const ids = (o.data || []).map((x) => x.id);
+    const l = ids.length ? await supabase.from("supply_line_progress").select("*").in("order_id", ids) : { data: [] };
+    const j = await supabase.from("supply_jobs").select("*").order("created_at", { ascending: false }).limit(30);
+    const jids = (j.data || []).map((x) => x.id);
+    const jp = jids.length ? await supabase.from("supply_job_progress").select("*").in("job_id", jids) : { data: [] };
+    setOrders(o.data || []); setLines(l.data || []); setJobs(j.data || []); setJobProg(jp.data || []);
+  };
+  useEffect(() => { load(); }, [version]);
+
+  const P = Object.values(pools);
+  const cards = [
+    ["On order", sum(P, (p) => p.on_order), "not arrived yet"],
+    ["Arrived, waiting to print", sum(P, (p) => p.waiting), "ready to send"],
+    ["At the printer", sum(P, (p) => p.at_printer), "being printed"],
+    ["On hand (sellable)", sum(merch, (m) => m.stock), "in stock now"],
+  ];
+  const status = (o) => {
+    const ls = lines.filter((l) => l.order_id === o.id);
+    const ordered = sum(ls, (l) => l.qty_ordered), arrived = sum(ls, (l) => l.arrived);
+    const short = issues.find((i) => i.order_id === o.id && i.kind === "supplier_shortage" && i.status !== "resolved");
+    if (o.closed_at) return ["grey", "Closed"];
+    if (ordered > 0 && arrived >= ordered) return ["grey", "Complete"];
+    if (short) return ["red", short.status === "to_report" ? "Short, to report" : "Short, reported"];
+    if (arrived > 0) return ["yellow", `Partly arrived, ${arrived} of ${ordered}`];
+    if (o.expected_date && o.expected_date < todayStr()) return ["yellow", "Late"];
+    return ["blue", "On the way"];
+  };
+  const closeOrder = async (o) => {
+    if (!confirm(`Close order ${o.order_no}? Anything that has not arrived will no longer be expected.`)) return;
+    const r = await callRpc("supply_close_order", { p_order: o.id });
+    if (r.ok) { await load(); }
+  };
+
+  return (
+    <div>
+      <div style={{ display: "flex", marginBottom: 16, flexWrap: "wrap" }}>
+        {cards.map(([k, v, s], i) => (
+          <div key={k} className="bam-card" style={{ flex: 1, minWidth: 150, padding: "14px 16px", borderRadius: 0, borderTopLeftRadius: i === 0 ? 12 : 0, borderBottomLeftRadius: i === 0 ? 12 : 0, borderTopRightRadius: i === 3 ? 12 : 0, borderBottomRightRadius: i === 3 ? 12 : 0, marginLeft: i === 0 ? 0 : -1, background: i === 3 ? "#E9EFF9" : "#fff" }}>
+            <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{k}</div>
+            <div className="bam-display" style={{ fontSize: 26 }}>{v}</div>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>{s}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 16 }}>
+        <button className="bam-btn bam-btn-primary" onClick={() => setModal("order")}><Plus size={14} /> New order</button>
+        <button className="bam-btn bam-btn-secondary" onClick={() => setModal({ receive: true })}>Receive delivery</button>
+        <button className="bam-btn bam-btn-secondary" onClick={() => setModal("send")}>Send to printer</button>
+        <button className="bam-btn bam-btn-secondary" onClick={() => setModal("fromprinter")}>Receive from printer</button>
+      </div>
+      <div className="bam-card" style={{ overflow: "hidden", marginBottom: 20 }}>
+        <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th>Order</th><th>Tracking number</th><th>Supplier</th><th>Ordered</th><th>Expected</th><th style={{ textAlign: "right" }}>Pieces</th><th>Status</th></tr></thead>
+          <tbody>
+            {orders.map((o) => {
+              const ls = lines.filter((l) => l.order_id === o.id); const [tone, text] = status(o); const isOpen = open === o.id;
+              return (
+                <React.Fragment key={o.id}>
+                  <tr style={{ cursor: "pointer" }} onClick={() => setOpen(isOpen ? null : o.id)}>
+                    <td style={{ fontWeight: 600 }}>Order {o.order_no}</td>
+                    <td>{o.tracking_no || ""}</td>
+                    <td>{o.supplier || ""}</td>
+                    <td>{fmtDate(o.ordered_date)}</td>
+                    <td>{o.expected_date ? fmtDate(o.expected_date) : ""}</td>
+                    <td style={{ textAlign: "right" }}>{sum(ls, (l) => l.qty_ordered)}</td>
+                    <td><Pill tone={tone}>{text}</Pill></td>
+                  </tr>
+                  {isOpen && (
+                    <tr><td colSpan={7} style={{ background: "#F9FAFD", padding: "10px 16px 14px" }}>
+                      <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                        <thead><tr><th>Item</th><th style={{ textAlign: "right" }}>Ordered</th><th style={{ textAlign: "right" }}>Arrived</th><th style={{ textAlign: "right" }}>Damaged or wrong</th><th style={{ textAlign: "right" }}>Still expected</th><th>Printing</th></tr></thead>
+                        <tbody>
+                          {ls.map((l) => (
+                            <tr key={l.line_id}>
+                              <td>{skuLabel(skuById(l.sku_id))}</td>
+                              <td style={{ textAlign: "right" }}>{l.qty_ordered}</td>
+                              <td style={{ textAlign: "right" }}>{l.arrived}</td>
+                              <td style={{ textAlign: "right" }}>{l.rejected}</td>
+                              <td style={{ textAlign: "right", fontWeight: 600 }}>{o.closed_at ? 0 : Math.max(0, l.qty_ordered - l.arrived)}</td>
+                              <td>{l.needs_printing ? "Yes" : "No, straight to On hand"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      {o.note && <div style={{ fontSize: 12.5, color: "var(--muted)", marginTop: 8 }}>Note: {o.note}</div>}
+                      {!o.closed_at && (
+                        <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+                          <button className="bam-btn bam-btn-secondary" style={{ padding: "5px 12px", fontSize: 12 }} onClick={() => setModal({ receive: true, orderId: o.id })}>Receive this order</button>
+                          <button className="bam-btn bam-btn-ghost" style={{ padding: "5px 12px", fontSize: 12 }} onClick={() => closeOrder(o)}>Close order</button>
+                        </div>
+                      )}
+                    </td></tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+            {orders.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No orders yet. Click New order to add your first one.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <h3 style={{ fontSize: 15, marginBottom: 10 }}>Printer trips</h3>
+      <div className="bam-card" style={{ overflow: "hidden" }}>
+        <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th>Printer</th><th>Sent</th><th>Expected back</th><th style={{ textAlign: "right" }}>Pieces sent</th><th style={{ textAlign: "right" }}>Back</th><th style={{ textAlign: "right" }}>Still out</th></tr></thead>
+          <tbody>
+            {jobs.map((j) => {
+              const p = jobProg.find((x) => x.job_id === j.id) || { sent: 0, returned: 0, written_off: 0 };
+              const out = Math.max(0, p.sent - p.returned - p.written_off);
+              return (
+                <tr key={j.id}>
+                  <td style={{ fontWeight: 600 }}>{j.printer || "Printer"}{j.note && /Redo/.test(j.note) ? <span style={{ color: "var(--muted)", fontWeight: 400 }}> (redo)</span> : null}</td>
+                  <td>{fmtDate(j.sent_date)}</td>
+                  <td>{j.expected_date ? fmtDate(j.expected_date) : ""}</td>
+                  <td style={{ textAlign: "right" }}>{p.sent}</td>
+                  <td style={{ textAlign: "right" }}>{p.returned}</td>
+                  <td style={{ textAlign: "right", fontWeight: 600, color: out > 0 ? "var(--red)" : undefined }}>{out}</td>
+                </tr>
+              );
+            })}
+            {jobs.length === 0 && <tr><td colSpan={6} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>Nothing sent to the printer yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p style={{ fontSize: 12, color: "#9494AA", marginTop: 10 }}>Items from different orders get mixed at the printer, so a printer trip shows pieces, not orders.</p>
+    </div>
+  );
+}
+
+/* ---------------------------------- New order ---------------------------------- */
+function NewOrderModal({ merch, onClose, onSaved }) {
+  const [supplier, setSupplier] = useState("");
+  const [tracking, setTracking] = useState("");
+  const [ordered, setOrdered] = useState(todayStr());
+  const [expected, setExpected] = useState("");
+  const [note, setNote] = useState("");
+  const groups = groupByItem(merch);
+  const [item, setItem] = useState(groups[0] ? groups[0].item : "");
+  const [needsPrint, setNeedsPrint] = useState(true);
+  const [qtys, setQtys] = useState({});
+  const [lines, setLines] = useState([]);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { setNeedsPrint(!/sock/i.test(item)); setQtys({}); }, [item]);
+  const sizes = (groups.find((g) => g.item === item) || { rows: [] }).rows;
+
+  const addToOrder = () => {
+    const add = sizes.filter((m) => num(qtys[m.id]) > 0).map((m) => ({ sku_id: m.id, qty: num(qtys[m.id]), needs_printing: needsPrint }));
+    if (add.length === 0) { alert("Enter a quantity for at least one size."); return; }
+    setLines((ls) => [...ls.filter((l) => !add.some((a) => a.sku_id === l.sku_id)), ...add]);
+    setQtys({});
+  };
+  const save = async () => {
+    if (lines.length === 0) { alert("Add at least one item to the order."); return; }
+    setBusy(true);
+    const r = await callRpc("supply_create_order", { p_supplier: supplier, p_tracking: tracking, p_ordered: ordered || null, p_expected: expected || null, p_note: note, p_lines: lines });
+    setBusy(false);
+    if (r.ok) await onSaved();
+  };
+  const orderedLines = sortMerch(lines.map((l) => ({ ...merch.find((m) => m.id === l.sku_id), line: l })));
+
+  return (
+    <Modal title="New order" onClose={onClose} wide>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+        <div style={{ flex: "1 1 200px" }}><label className="bam-label">Supplier</label><input className="bam-input" value={supplier} onChange={(e) => setSupplier(e.target.value)} placeholder="e.g. Kitworld Online" /></div>
+        <div style={{ flex: "1 1 200px" }}><label className="bam-label">Tracking number</label><input className="bam-input" value={tracking} onChange={(e) => setTracking(e.target.value)} /></div>
+      </div>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 14 }}>
+        <div style={{ flex: "1 1 150px" }}><label className="bam-label">Order date</label><input type="date" className="bam-input" value={ordered} onChange={(e) => setOrdered(e.target.value)} /></div>
+        <div style={{ flex: "1 1 150px" }}><label className="bam-label">Expected arrival</label><input type="date" className="bam-input" value={expected} onChange={(e) => setExpected(e.target.value)} /></div>
+        <div style={{ flex: "2 1 220px" }}><label className="bam-label">Note (optional)</label><input className="bam-input" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+      </div>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 12, background: "#F9F9FC", marginBottom: 14 }}>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", marginBottom: 10 }}>
+          <select className="bam-input" style={{ flex: "1 1 220px" }} value={item} onChange={(e) => setItem(e.target.value)}>
+            {groups.map((g) => <option key={g.item} value={g.item}>{g.item}</option>)}
+          </select>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}><input type="checkbox" checked={needsPrint} onChange={(e) => setNeedsPrint(e.target.checked)} /> Needs printing</label>
+        </div>
+        <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th>Size</th><th style={{ textAlign: "right" }}>On hand</th><th style={{ textAlign: "right" }}>Order qty</th></tr></thead>
+          <tbody>
+            {sizes.map((m) => (
+              <tr key={m.id}><td>{displaySize(m.size)}</td><td style={{ textAlign: "right" }}>{m.stock}</td><td style={{ textAlign: "right" }}><NumBox value={qtys[m.id] ?? ""} onChange={(v) => setQtys((q) => ({ ...q, [m.id]: v }))} /></td></tr>
+            ))}
+          </tbody>
+        </table>
+        <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 10 }}><button className="bam-btn bam-btn-secondary" onClick={addToOrder}><Plus size={14} /> Add to order</button></div>
+        <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 4 }}>Item not listed, like a new Umbrella? Add it first in Merchandise with 0 stock, then come back.</div>
+      </div>
+      {orderedLines.length > 0 && (
+        <div style={{ marginBottom: 14 }}>
+          <div className="bam-label" style={{ marginBottom: 6 }}>In this order ({sum(lines, (l) => l.qty)} pieces)</div>
+          {orderedLines.map((m) => (
+            <div key={m.line.sku_id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "6px 2px", borderBottom: "1px solid var(--line)", fontSize: 13 }}>
+              <span>{skuLabel(m)} <span style={{ color: "var(--muted)" }}>× {m.line.qty}{m.line.needs_printing ? "" : ", no printing"}</span></span>
+              <button title="Remove" className="bam-btn bam-btn-danger" style={{ padding: 4 }} onClick={() => setLines((ls) => ls.filter((l) => l.sku_id !== m.line.sku_id))}><X size={12} /></button>
+            </div>
+          ))}
+        </div>
+      )}
+      <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={save}>Save order</button>
+    </Modal>
+  );
+}
+
+/* ---------------------------------- Receive delivery ---------------------------------- */
+function ReceiveDeliveryModal({ merch, orderId, onClose, onSaved }) {
+  const [orders, setOrders] = useState(null);
+  const [prog, setProg] = useState([]);
+  const [search, setSearch] = useState("");
+  const [oid, setOid] = useState(orderId || "");
+  const [date, setDate] = useState(todayStr());
+  const [good, setGood] = useState({});
+  const [bad, setBad] = useState({});
+  const [report, setReport] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { (async () => {
+    const o = await supabase.from("supply_orders").select("*").is("closed_at", null).order("created_at", { ascending: false });
+    const ids = (o.data || []).map((x) => x.id);
+    const l = ids.length ? await supabase.from("supply_line_progress").select("*").in("order_id", ids) : { data: [] };
+    const open = (o.data || []).filter((x) => (l.data || []).some((y) => y.order_id === x.id && y.arrived < y.qty_ordered));
+    setOrders(open); setProg(l.data || []);
+  })(); }, []);
+
+  const term = search.trim().toLowerCase();
+  const matches = (orders || []).filter((o) => !term || `${o.order_no} ${o.tracking_no || ""} ${o.supplier || ""}`.toLowerCase().includes(term));
+  useEffect(() => { if (!orderId && term && matches.length === 1) setOid(matches[0].id); }, [search, orders]);
+  useEffect(() => { setGood({}); setBad({}); }, [oid]);
+  const order = (orders || []).find((o) => o.id === oid);
+  const ls = sortMerch(prog.filter((l) => l.order_id === oid).map((l) => ({ ...merch.find((m) => m.id === l.sku_id), p: l })));
+  const remainingOf = (l) => Math.max(0, l.p.qty_ordered - l.p.arrived);
+  const anyShort = ls.some((l) => num(good[l.p.line_id]) + num(bad[l.p.line_id]) < remainingOf(l));
+  const totalIn = sum(ls, (l) => num(good[l.p.line_id]) + num(bad[l.p.line_id]));
+  const totalBad = sum(ls, (l) => num(bad[l.p.line_id]));
+  const fillAll = () => { const g = {}; ls.forEach((l) => { g[l.p.line_id] = String(remainingOf(l)); }); setGood(g); setBad({}); };
+
+  const save = async () => {
+    if (!order) { alert("Choose the order that arrived."); return; }
+    for (const l of ls) { if (num(good[l.p.line_id]) + num(bad[l.p.line_id]) > remainingOf(l)) { alert(`${skuLabel(l)}: more arrived than the ${remainingOf(l)} still expected.`); return; } }
+    if (totalIn === 0 && !(report && anyShort)) { alert("Enter what arrived."); return; }
+    setBusy(true);
+    const items = ls.map((l) => ({ line_id: l.p.line_id, good: num(good[l.p.line_id]), rejected: num(bad[l.p.line_id]) }));
+    const r = await callRpc("supply_receive_delivery", { p_order: oid, p_date: date, p_items: items, p_report_missing: report && anyShort });
+    setBusy(false);
+    if (r.ok) await onSaved();
+  };
+
+  return (
+    <Modal title="Receive delivery" onClose={onClose} size="lg">
+      {orders === null ? <div style={{ color: "var(--muted)" }}>Loading…</div> : (
+        <>
+          {!orderId && (
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+              <div style={{ flex: "1 1 220px" }}><label className="bam-label">Find by tracking number</label><input className="bam-input" placeholder="Type or paste the tracking number" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+              <div style={{ flex: "2 1 280px" }}>
+                <label className="bam-label">Order</label>
+                <select className="bam-input" value={oid} onChange={(e) => setOid(e.target.value)}>
+                  <option value="">Choose the order…</option>
+                  {matches.map((o) => <option key={o.id} value={o.id}>Order {o.order_no}{o.tracking_no ? `, ${o.tracking_no}` : ""}{o.supplier ? `, ${o.supplier}` : ""}</option>)}
+                </select>
+              </div>
+            </div>
+          )}
+          {orders.length === 0 && <div style={{ color: "var(--muted)", marginBottom: 12 }}>There are no open orders waiting for a delivery.</div>}
+          {order && (
+            <>
+              <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+                <div><strong>Order {order.order_no}</strong>{order.supplier ? `, ${order.supplier}` : ""}{order.tracking_no ? `, tracking ${order.tracking_no}` : ""}</div>
+                <div style={{ marginLeft: "auto" }}><label className="bam-label" style={{ display: "inline", marginRight: 8 }}>Date received</label><input type="date" className="bam-input" style={{ width: 150, display: "inline-block" }} value={date} onChange={(e) => setDate(e.target.value)} /></div>
+              </div>
+              <div className="bam-card" style={{ overflow: "auto", marginBottom: 10 }}>
+                <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <thead><tr><th>Item</th><th style={{ textAlign: "right" }}>Still expected</th><th style={{ textAlign: "right" }}>Arrived good</th><th style={{ textAlign: "right" }}>Damaged or wrong</th><th>Goes to</th></tr></thead>
+                  <tbody>
+                    {ls.map((l) => (
+                      <tr key={l.p.line_id}>
+                        <td>{skuLabel(l)}</td>
+                        <td style={{ textAlign: "right" }}>{remainingOf(l)}</td>
+                        <td style={{ textAlign: "right" }}><NumBox value={good[l.p.line_id] ?? ""} max={remainingOf(l)} onChange={(v) => setGood((g) => ({ ...g, [l.p.line_id]: v }))} /></td>
+                        <td style={{ textAlign: "right" }}><NumBox value={bad[l.p.line_id] ?? ""} max={remainingOf(l)} onChange={(v) => setBad((g) => ({ ...g, [l.p.line_id]: v }))} /></td>
+                        <td>{l.p.needs_printing ? <Pill tone="yellow">Waiting to print</Pill> : <Pill tone="green">On hand, no printing</Pill>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <button className="bam-btn bam-btn-ghost" style={{ marginBottom: 10 }} onClick={fillAll}>Everything arrived, fill in</button>
+              {totalBad > 0 && <div className="note" style={{ background: "#FBEAE9", color: "#7A0F1E", padding: "10px 12px", borderRadius: 8, fontSize: 13, marginBottom: 8 }}>{totalBad} damaged or wrong item{totalBad > 1 ? "s" : ""} will be put on hold and added to Issues so you can report them to the supplier.</div>}
+              {anyShort && (
+                <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13, background: "#FFF6DC", padding: "10px 12px", borderRadius: 8, marginBottom: 10 }}>
+                  <input type="checkbox" checked={report} onChange={(e) => setReport(e.target.checked)} style={{ marginTop: 3 }} />
+                  <span>Some items are missing. Report the missing items to the supplier (adds them to Issues). The order stays open until they arrive.<br /><span style={{ color: "var(--muted)" }}>Untick this if the rest is simply still on its way.</span></span>
+                </label>
+              )}
+              <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 10 }}>Items marked "no printing" are added to On hand right away and appear in the stock history.</div>
+              <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={save}>Save delivery</button>
+            </>
+          )}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/* ---------------------------------- Send to printer ---------------------------------- */
+function SendToPrinterModal({ merch, pools, onClose, onSaved }) {
+  const [printer, setPrinter] = useState("");
+  const [sent, setSent] = useState(todayStr());
+  const [expected, setExpected] = useState("");
+  const [note, setNote] = useState("");
+  const [qty, setQty] = useState({});
+  const [busy, setBusy] = useState(false);
+  const rows = merch.filter((m) => (pools[m.id]?.waiting || 0) > 0);
+  const total = sum(rows, (m) => num(qty[m.id]));
+  const save = async () => {
+    for (const m of rows) if (num(qty[m.id]) > pools[m.id].waiting) { alert(`${skuLabel(m)}: only ${pools[m.id].waiting} waiting to be printed.`); return; }
+    if (total === 0) { alert("Enter how many of each item you are sending."); return; }
+    setBusy(true);
+    const r = await callRpc("supply_send_to_printer", { p_printer: printer, p_sent: sent, p_expected: expected || null, p_note: note, p_items: rows.filter((m) => num(qty[m.id]) > 0).map((m) => ({ sku_id: m.id, qty: num(qty[m.id]) })) });
+    setBusy(false);
+    if (r.ok) await onSaved();
+  };
+  return (
+    <Modal title="Send to printer" onClose={onClose} size="lg">
+      {rows.length === 0 ? <div style={{ color: "var(--muted)" }}>Nothing is waiting to be printed. Receive a delivery first.</div> : (
+        <>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+            <div style={{ flex: "2 1 200px" }}><label className="bam-label">Printer</label><input className="bam-input" value={printer} onChange={(e) => setPrinter(e.target.value)} placeholder="e.g. Print Shop Manila" /></div>
+            <div style={{ flex: "1 1 150px" }}><label className="bam-label">Date sent</label><input type="date" className="bam-input" value={sent} onChange={(e) => setSent(e.target.value)} /></div>
+            <div style={{ flex: "1 1 150px" }}><label className="bam-label">Expected back</label><input type="date" className="bam-input" value={expected} onChange={(e) => setExpected(e.target.value)} /></div>
+          </div>
+          <div className="bam-card" style={{ overflow: "auto", marginBottom: 10 }}>
+            <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th>Item</th><th style={{ textAlign: "right" }}>Waiting to print</th><th style={{ textAlign: "right" }}>Send now</th><th style={{ textAlign: "right" }}>Left waiting</th></tr></thead>
+              <tbody>
+                {groupByItem(rows).map((g) => (
+                  <React.Fragment key={g.item}>
+                    <tr><td colSpan={4} style={{ background: "#F5F6FA", fontWeight: 600, color: "var(--navy)" }}>{g.item}</td></tr>
+                    {g.rows.map((m) => (
+                      <tr key={m.id}>
+                        <td style={{ paddingLeft: 24 }}>{displaySize(m.size)}</td>
+                        <td style={{ textAlign: "right" }}>{pools[m.id].waiting}</td>
+                        <td style={{ textAlign: "right" }}><NumBox value={qty[m.id] ?? ""} max={pools[m.id].waiting} onChange={(v) => setQty((q) => ({ ...q, [m.id]: v }))} /></td>
+                        <td style={{ textAlign: "right" }}>{pools[m.id].waiting - num(qty[m.id])}</td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <button className="bam-btn bam-btn-ghost" style={{ marginBottom: 10 }} onClick={() => { const q = {}; rows.forEach((m) => { q[m.id] = String(pools[m.id].waiting); }); setQty(q); }}>Send everything that is waiting</button>
+          <label className="bam-label">Note (optional)</label>
+          <input className="bam-input" style={{ marginBottom: 12 }} value={note} onChange={(e) => setNote(e.target.value)} />
+          <div style={{ fontSize: 13, color: "var(--blue)", background: "#E9EFF9", padding: "10px 12px", borderRadius: 8, marginBottom: 12 }}>Sending {total} piece{total === 1 ? "" : "s"}. They move from Waiting to print to At the printer.</div>
+          <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={save}>Send to printer</button>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/* ---------------------------------- Receive from printer ---------------------------------- */
+function ReceiveFromPrinterModal({ merch, pools, onClose, onSaved }) {
+  const [date, setDate] = useState(todayStr());
+  const [good, setGood] = useState({});
+  const [bad, setBad] = useState({});
+  const [miss, setMiss] = useState({});
+  const [busy, setBusy] = useState(false);
+  const rows = merch.filter((m) => (pools[m.id]?.at_printer || 0) > 0);
+  const totalGood = sum(rows, (m) => num(good[m.id]));
+  const totalBad = sum(rows, (m) => num(bad[m.id]));
+  const still = (m) => pools[m.id].at_printer - num(good[m.id]) - num(bad[m.id]);
+  const save = async () => {
+    for (const m of rows) {
+      if (still(m) < 0) { alert(`${skuLabel(m)}: you counted more than the ${pools[m.id].at_printer} at the printer.`); return; }
+      if (num(miss[m.id]) > still(m)) { alert(`${skuLabel(m)}: you can only report up to ${still(m)} as missing.`); return; }
+    }
+    if (totalGood + totalBad === 0 && !rows.some((m) => num(miss[m.id]) > 0)) { alert("Enter what came back from the printer."); return; }
+    setBusy(true);
+    const items = rows.filter((m) => num(good[m.id]) + num(bad[m.id]) + num(miss[m.id]) > 0).map((m) => ({ sku_id: m.id, good: num(good[m.id]), misprint: num(bad[m.id]), missing: num(miss[m.id]) }));
+    const r = await callRpc("supply_receive_from_printer", { p_date: date, p_items: items });
+    setBusy(false);
+    if (r.ok) await onSaved();
+  };
+  return (
+    <Modal title="Receive from printer" onClose={onClose} size="lg">
+      {rows.length === 0 ? <div style={{ color: "var(--muted)" }}>Nothing is at the printer right now.</div> : (
+        <>
+          <div style={{ marginBottom: 12 }}><label className="bam-label" style={{ display: "inline", marginRight: 8 }}>Date back</label><input type="date" className="bam-input" style={{ width: 150, display: "inline-block" }} value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          <div className="bam-card" style={{ overflow: "auto", marginBottom: 10 }}>
+            <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+              <thead><tr><th>Item</th><th style={{ textAlign: "right" }}>At printer</th><th style={{ textAlign: "right" }}>Counted good</th><th style={{ textAlign: "right" }}>Misprinted</th><th style={{ textAlign: "right" }}>Still at printer</th><th style={{ textAlign: "right" }}>Report missing</th></tr></thead>
+              <tbody>
+                {groupByItem(rows).map((g) => (
+                  <React.Fragment key={g.item}>
+                    <tr><td colSpan={6} style={{ background: "#F5F6FA", fontWeight: 600, color: "var(--navy)" }}>{g.item}</td></tr>
+                    {g.rows.map((m) => (
+                      <tr key={m.id}>
+                        <td style={{ paddingLeft: 24 }}>{displaySize(m.size)}</td>
+                        <td style={{ textAlign: "right" }}>{pools[m.id].at_printer}</td>
+                        <td style={{ textAlign: "right" }}><NumBox value={good[m.id] ?? ""} onChange={(v) => setGood((q) => ({ ...q, [m.id]: v }))} /></td>
+                        <td style={{ textAlign: "right" }}><NumBox value={bad[m.id] ?? ""} onChange={(v) => setBad((q) => ({ ...q, [m.id]: v }))} /></td>
+                        <td style={{ textAlign: "right", fontWeight: 600, color: still(m) < 0 ? "var(--red)" : undefined }}>{still(m)}</td>
+                        <td style={{ textAlign: "right" }}><NumBox value={miss[m.id] ?? ""} onChange={(v) => setMiss((q) => ({ ...q, [m.id]: v }))} /></td>
+                      </tr>
+                    ))}
+                  </React.Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div style={{ fontSize: 12.5, color: "var(--muted)", marginBottom: 10 }}>Items from different orders can come back mixed. Just count each item and size. "Report missing" adds items you expected but did not get to Issues, so you can follow up with the printer.</div>
+          {totalBad > 0 && <div style={{ background: "#FBEAE9", color: "#7A0F1E", padding: "10px 12px", borderRadius: 8, fontSize: 13, marginBottom: 8 }}>{totalBad} misprinted item{totalBad > 1 ? "s" : ""} will be put on hold and added to Issues.</div>}
+          <div style={{ fontSize: 13, color: "var(--blue)", background: "#E9EFF9", padding: "10px 12px", borderRadius: 8, marginBottom: 12 }}>Adding <strong>{totalGood}</strong> good piece{totalGood === 1 ? "" : "s"} to On hand. This is the step that makes them sellable, and the stock history is updated for you.</div>
+          <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={save}>Add to inventory</button>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+/* ---------------------------------- Outlook ---------------------------------- */
+function OutlookView({ merch, pools, onChanged }) {
+  const [crit, setCrit] = useState({});
+  const rowsFor = (m) => { const p = pools[m.id] || { waiting: 0, at_printer: 0, on_order: 0, on_hold: 0 }; return { ...p, total: m.stock + p.waiting + p.at_printer + p.on_order }; };
+  const saveCrit = async (ids, value) => {
+    const v = value === "" || value === null ? null : Math.max(0, parseInt(value, 10) || 0);
+    const { error } = await supabase.from("merchandise").update({ critical_level: v }).in("id", ids);
+    if (error) { alert("Could not save: " + error.message + "\n\nIf this is the first time, run migration_supply_chain.sql in Supabase."); return; }
+    setCrit((c) => { const n = { ...c }; ids.forEach((id) => delete n[id]); return n; });
+    await onChanged();
+  };
+  const exportCSV = () => {
+    const out = [["Item", "Size", "On hand", "Waiting to print", "At printer", "On order", "On hold", "Total expected", "Critical level"]];
+    merch.forEach((m) => { const r = rowsFor(m); out.push([m.item, displaySize(m.size), m.stock, r.waiting, r.at_printer, r.on_order, r.on_hold, r.total, m.critical_level ?? ""]); });
+    downloadCSV("inventory_outlook.csv", out);
+  };
+  const below = merch.filter((m) => m.critical_level != null && rowsFor(m).total <= m.critical_level).length;
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
+        <div style={{ fontSize: 13, color: "var(--muted)" }}>Total expected = On hand + Waiting to print + At printer + On order. Items on hold are not counted.{below > 0 && <strong style={{ color: "var(--red)", marginLeft: 8 }}>{below} item{below > 1 ? "s" : ""} below the critical level</strong>}</div>
+        <button className="bam-btn bam-btn-ghost" onClick={exportCSV}><Download size={14} /> Export Data</button>
+      </div>
+      <div className="bam-card" style={{ overflow: "auto" }}>
+        <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th>Item</th><th style={{ textAlign: "right" }}>On hand</th><th style={{ textAlign: "right" }}>Waiting to print</th><th style={{ textAlign: "right" }}>At printer</th><th style={{ textAlign: "right" }}>On order</th><th style={{ textAlign: "right" }}>On hold</th><th style={{ textAlign: "right" }}>Total expected</th><th style={{ textAlign: "right" }}>Critical level</th><th></th></tr></thead>
+          <tbody>
+            {groupByItem(merch).map((g) => (
+              <React.Fragment key={g.item}>
+                <tr>
+                  <td colSpan={7} style={{ background: "#F5F6FA", fontWeight: 600, color: "var(--navy)" }}>{g.item}</td>
+                  <td colSpan={2} style={{ background: "#F5F6FA", textAlign: "right", fontSize: 12, color: "var(--muted)" }}>
+                    Set for all sizes <input type="number" min="0" className="bam-input" style={{ width: 64, padding: "3px 6px", marginLeft: 6, textAlign: "right", display: "inline-block" }} placeholder="0"
+                      onKeyDown={(e) => { if (e.key === "Enter") { saveCrit(g.rows.map((m) => m.id), e.target.value); e.target.value = ""; } }} /> <span style={{ marginLeft: 2 }}>press Enter</span>
+                  </td>
+                </tr>
+                {g.rows.map((m) => {
+                  const r = rowsFor(m); const isLow = m.critical_level != null && r.total <= m.critical_level;
+                  return (
+                    <tr key={m.id} style={isLow ? { background: "#FFF9F9" } : undefined}>
+                      <td style={{ paddingLeft: 24 }}>{displaySize(m.size)}</td>
+                      <td style={{ textAlign: "right" }}>{m.stock}</td>
+                      <td style={{ textAlign: "right" }}>{r.waiting}</td>
+                      <td style={{ textAlign: "right" }}>{r.at_printer}</td>
+                      <td style={{ textAlign: "right" }}>{r.on_order}</td>
+                      <td style={{ textAlign: "right" }}>{r.on_hold}</td>
+                      <td style={{ textAlign: "right", fontWeight: 700 }}>{r.total}</td>
+                      <td style={{ textAlign: "right" }}>
+                        <input type="number" min="0" className="bam-input" style={{ width: 86, padding: "5px 8px", textAlign: "right" }} placeholder="Not set"
+                          value={crit[m.id] !== undefined ? crit[m.id] : (m.critical_level ?? "")}
+                          onChange={(e) => setCrit((c) => ({ ...c, [m.id]: e.target.value }))}
+                          onBlur={(e) => { if (crit[m.id] !== undefined) saveCrit([m.id], e.target.value); }}
+                          onKeyDown={(e) => { if (e.key === "Enter") e.target.blur(); }} />
+                      </td>
+                      <td>{isLow && <Pill tone="red">Below critical level</Pill>}</td>
+                    </tr>
+                  );
+                })}
+              </React.Fragment>
+            ))}
+            {merch.length === 0 && <tr><td colSpan={9} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No merchandise yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p style={{ fontSize: 12, color: "#9494AA", marginTop: 10 }}>The critical level is the number at or below which you need to order more. It is checked against Total expected, so items already on the way count.</p>
+    </div>
+  );
+}
+
+/* ---------------------------------- Issues ---------------------------------- */
+function IssuesView({ issues, merch, allPlayers, setModal, onChanged }) {
+  const [orders, setOrders] = useState([]);
+  const [showResolved, setShowResolved] = useState(false);
+  useEffect(() => { (async () => {
+    const ids = [...new Set(issues.map((i) => i.order_id).filter(Boolean))];
+    if (ids.length === 0) { setOrders([]); return; }
+    const { data } = await supabase.from("supply_orders").select("*").in("id", ids);
+    setOrders(data || []);
+  })(); }, [issues]);
+  const list = issues.filter((i) => showResolved || i.status !== "resolved");
+  const reference = (i) => {
+    const o = orders.find((x) => x.id === i.order_id);
+    if (o) return `Order ${o.order_no}${o.tracking_no ? ", " + o.tracking_no : ""}`;
+    if (i.kind === "customer_return") return `Returned by ${(allPlayers || []).find((p) => p.id === i.player_id)?.name || "a customer"}`;
+    if (i.kind === "printer_reject" || i.kind === "printer_shortage") return `Printer, ${fmtDate(i.created_at.slice(0, 10))}`;
+    return "";
+  };
+  const whoToTell = (i) => {
+    const o = orders.find((x) => x.id === i.order_id);
+    if (i.kind.startsWith("supplier")) return o?.supplier || "Supplier";
+    if (i.kind.startsWith("printer")) return "Printer";
+    return "Your decision";
+  };
+  const markReported = async (i) => { const r = await callRpc("supply_resolve_issue", { p_issue: i.id, p_action: "reported", p_qty: null, p_printer: null, p_expected: null, p_note: null }); if (r.ok) await onChanged(); };
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12, flexWrap: "wrap", gap: 8 }}>
+        <div style={{ fontSize: 13, color: "var(--muted)" }}>Everything to report to your supplier or printer, and every item on hold.</div>
+        <label style={{ fontSize: 13, display: "flex", alignItems: "center", gap: 6 }}><input type="checkbox" checked={showResolved} onChange={(e) => setShowResolved(e.target.checked)} /> Show resolved</label>
+      </div>
+      <div className="bam-card" style={{ overflow: "auto" }}>
+        <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th>Date</th><th>Type</th><th>Item</th><th style={{ textAlign: "right" }}>Qty</th><th>Who to tell</th><th>Reference</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            {list.map((i) => {
+              const [tone, text] = ISSUE_STATUS[i.status];
+              return (
+                <tr key={i.id}>
+                  <td style={{ whiteSpace: "nowrap" }}>{fmtDate(i.created_at.slice(0, 10))}</td>
+                  <td><Pill tone={ISSUE_TONE[i.kind]}>{ISSUE_LABEL[i.kind]}</Pill></td>
+                  <td>{skuLabel(merch.find((m) => m.id === i.sku_id))}</td>
+                  <td style={{ textAlign: "right", fontWeight: 600 }}>{i.status === "resolved" ? i.qty_original : i.qty}</td>
+                  <td>{whoToTell(i)}</td>
+                  <td style={{ fontSize: 13, color: "var(--muted)" }}>{reference(i)}{i.note && i.kind === "customer_return" ? `, ${i.note}` : ""}</td>
+                  <td><Pill tone={tone}>{text}</Pill>{i.status === "resolved" && i.resolution && <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>{i.resolution}</div>}</td>
+                  <td>
+                    {i.status !== "resolved" && (
+                      <div style={{ display: "flex", gap: 6 }}>
+                        {i.status === "to_report" && <button className="bam-btn bam-btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => markReported(i)}>Mark as reported</button>}
+                        <button className="bam-btn bam-btn-secondary" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => setModal({ resolve: i })}>Resolve</button>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+            {list.length === 0 && <tr><td colSpan={8} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No open issues.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function ResolveIssueModal({ issue, merch, pools, onClose, onSaved }) {
+  const sku = merch.find((m) => m.id === issue.sku_id);
+  const holdKinds = ["supplier_reject", "printer_reject", "customer_return"];
+  const actions = holdKinds.includes(issue.kind)
+    ? [["send_printer", "Send back to the printer to redo"], ...(issue.kind === "supplier_reject" && issue.order_line_id ? [["replacement", "Replacement coming from the supplier"]] : []), ["fixed", "Fixed in the office, add to On hand"], ["writeoff", "Write off, it cannot be sold"]]
+    : issue.kind === "supplier_shortage" ? [["cancel_missing", "Supplier will not send it, cancel the missing items"]]
+    : [["lost", "Lost at the printer, write off"]];
+  const [action, setAction] = useState(actions[0][0]);
+  const [qty, setQty] = useState(String(issue.qty));
+  const [printer, setPrinter] = useState("");
+  const [expected, setExpected] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    const q = num(qty);
+    if (q < 1 || q > issue.qty) { alert(`Quantity must be between 1 and ${issue.qty}.`); return; }
+    setBusy(true);
+    const r = await callRpc("supply_resolve_issue", { p_issue: issue.id, p_action: action, p_qty: q, p_printer: printer, p_expected: expected || null, p_note: note });
+    setBusy(false);
+    if (r.ok) await onSaved();
+  };
+  return (
+    <Modal title={`Resolve: ${ISSUE_LABEL[issue.kind]}`} onClose={onClose}>
+      <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>{skuLabel(sku)}, {issue.qty} open</div>
+      {actions.map(([id, label]) => (
+        <label key={id} style={{ display: "flex", alignItems: "center", gap: 9, padding: "9px 12px", border: "1px solid " + (action === id ? "var(--blue)" : "var(--line)"), background: action === id ? "#F2F6FC" : "#fff", borderRadius: 9, marginBottom: 8, cursor: "pointer", fontSize: 14 }}>
+          <input type="radio" name="act" checked={action === id} onChange={() => setAction(id)} /> {label}
+        </label>
+      ))}
+      {issue.qty > 1 && (<div style={{ margin: "10px 0" }}><label className="bam-label">How many</label><input type="number" min="1" max={issue.qty} className="bam-input" style={{ width: 100 }} value={qty} onChange={(e) => setQty(e.target.value)} /></div>)}
+      {action === "send_printer" && (
+        <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+          <div style={{ flex: 2 }}><label className="bam-label">Printer</label><input className="bam-input" value={printer} onChange={(e) => setPrinter(e.target.value)} /></div>
+          <div style={{ flex: 1 }}><label className="bam-label">Expected back</label><input type="date" className="bam-input" value={expected} onChange={(e) => setExpected(e.target.value)} /></div>
+        </div>
+      )}
+      {action === "writeoff" && (<div style={{ marginBottom: 10 }}><label className="bam-label">Reason (optional)</label><input className="bam-input" value={note} onChange={(e) => setNote(e.target.value)} /></div>)}
+      <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 6 }} disabled={busy} onClick={save}>Save</button>
+    </Modal>
+  );
+}
+
+/* ---------------------------------- Customer return and refunds ---------------------------------- */
+const RETURN_REASONS = ["Badge coming off", "Misprint", "Wrong size", "Damaged", "Other"];
+function ReturnModal({ sale, merch, playerName, onClose, onSaved }) {
+  const [done, setDone] = useState(null);
+  useEffect(() => { (async () => { const { data } = await supabase.from("sale_returns").select("sku_id, qty").eq("sale_id", sale.id); setDone(data || []); })(); }, []);
+  const soldBy = {};
+  (sale.lines || []).forEach((l) => {
+    const ids = l.kind === "kit" ? [l.jerseySkuId, l.shortSkuId] : [l.skuId];
+    ids.forEach((id) => { if (id) soldBy[id] = (soldBy[id] || 0) + l.qty; });
+  });
+  const returned = (id) => sum((done || []).filter((r) => r.sku_id === id), (r) => r.qty);
+  const options = Object.keys(soldBy).map((id) => ({ id, left: soldBy[id] - returned(id), m: merch.find((m) => m.id === id) })).filter((o) => o.m && o.left > 0);
+  const [skuId, setSkuId] = useState("");
+  const [qty, setQty] = useState("1");
+  const [reason, setReason] = useState(RETURN_REASONS[0]);
+  const [reasonNote, setReasonNote] = useState("");
+  const [resolution, setResolution] = useState("refund");
+  const [refund, setRefund] = useState("");
+  const [replaceId, setReplaceId] = useState("");
+  const [goes, setGoes] = useState("hold");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!skuId && options[0]) setSkuId(options[0].id); }, [done]);
+  const sel = options.find((o) => o.id === skuId);
+  const unit = (() => { const line = (sale.lines || []).find((l) => l.skuId === skuId); return line ? line.unitPrice : (sel ? sel.m.price : 0); })();
+  useEffect(() => { setRefund(String(unit * num(qty))); }, [skuId, qty, done]);
+  const save = async () => {
+    if (!sel) return;
+    const q = num(qty);
+    if (q < 1 || q > sel.left) { alert(`You can return between 1 and ${sel.left} of this item.`); return; }
+    if (resolution === "refund" && !(Number(refund) > 0)) { alert("Enter the refund amount."); return; }
+    if (resolution === "replace" && !replaceId) { alert("Choose the replacement item."); return; }
+    setBusy(true);
+    const r = await callRpc("supply_customer_return", { p_sale: sale.id, p_sku: skuId, p_qty: q, p_reason: reason === "Other" ? (reasonNote || "Other") : reason + (reasonNote ? ": " + reasonNote : ""), p_resolution: resolution, p_refund: resolution === "refund" ? Number(refund) : null, p_replace_sku: resolution === "replace" ? replaceId : null, p_goes: goes, p_date: todayStr() });
+    setBusy(false);
+    if (r.ok) await onSaved();
+  };
+  const Radio = ({ id, cur, set, children }) => (
+    <label style={{ display: "flex", alignItems: "flex-start", gap: 9, padding: "9px 12px", border: "1px solid " + (cur === id ? "var(--blue)" : "var(--line)"), background: cur === id ? "#F2F6FA" : "#fff", borderRadius: 9, marginBottom: 8, cursor: "pointer", fontSize: 13.5 }}>
+      <input type="radio" style={{ marginTop: 3 }} checked={cur === id} onChange={() => set(id)} /><span>{children}</span>
+    </label>
+  );
+  return (
+    <Modal title="Return an item" onClose={onClose}>
+      <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>Sale to {playerName(sale.player_id)} on {fmtDate(sale.date)}</div>
+      {done === null ? <div style={{ color: "var(--muted)" }}>Loading…</div> : options.length === 0 ? <div>Everything from this sale has already been returned.</div> : (
+        <>
+          <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+            <div style={{ flex: 3 }}><label className="bam-label">Item returned</label>
+              <select className="bam-input" value={skuId} onChange={(e) => setSkuId(e.target.value)}>{options.map((o) => <option key={o.id} value={o.id}>{skuLabel(o.m)} ({o.left} can be returned)</option>)}</select></div>
+            <div style={{ flex: 1 }}><label className="bam-label">Quantity</label><input type="number" min="1" max={sel ? sel.left : 1} className="bam-input" value={qty} onChange={(e) => setQty(e.target.value)} /></div>
+          </div>
+          <div style={{ display: "flex", gap: 10, marginBottom: 12 }}>
+            <div style={{ flex: 1 }}><label className="bam-label">Reason</label><select className="bam-input" value={reason} onChange={(e) => setReason(e.target.value)}>{RETURN_REASONS.map((r) => <option key={r}>{r}</option>)}</select></div>
+            <div style={{ flex: 1 }}><label className="bam-label">Details (optional)</label><input className="bam-input" value={reasonNote} onChange={(e) => setReasonNote(e.target.value)} /></div>
+          </div>
+          <label className="bam-label">What does the customer get?</label>
+          <Radio id="refund" cur={resolution} set={setResolution}><b>Cash refund.</b> Taken off Revenue on today's date.</Radio>
+          {resolution === "refund" && (<div style={{ margin: "-2px 0 10px 4px" }}><label className="bam-label">Refund amount (₱)</label><input type="number" className="bam-input" style={{ width: 160 }} value={refund} onChange={(e) => setRefund(e.target.value)} /></div>)}
+          <Radio id="replace" cur={resolution} set={setResolution}><b>Replace with another item.</b> No money changes hands.</Radio>
+          {resolution === "replace" && (<div style={{ margin: "-2px 0 10px 4px" }}><label className="bam-label">Replacement item</label><MerchSelect options={merch} value={replaceId} onChange={setReplaceId} placeholder="Choose the replacement…" /></div>)}
+          <label className="bam-label" style={{ marginTop: 6 }}>Where does the returned item go?</label>
+          <Radio id="on_hand" cur={goes} set={setGoes}>Back to On hand. There is nothing wrong with it.</Radio>
+          <Radio id="hold" cur={goes} set={setGoes}><b>On hold.</b> It has a defect. It appears in Issues so you can send it for a fix or report it.</Radio>
+          <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} disabled={busy} onClick={save}>Save return</button>
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function RefundPackageModal({ enr, playerName, onClose, onSaved }) {
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [end, setEnd] = useState(true);
+  const [date, setDate] = useState(todayStr());
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    if (!(Number(amount) > 0)) { alert("Enter the refund amount."); return; }
+    if (!reason.trim()) { alert("Enter the reason for the refund."); return; }
+    setBusy(true);
+    const r = await callRpc("supply_refund_enrollment", { p_enrollment: enr.id, p_amount: Number(amount), p_reason: reason, p_end: end, p_date: date });
+    setBusy(false);
+    if (r.ok) await onSaved();
+  };
+  return (
+    <Modal title="Refund a package" onClose={onClose}>
+      <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>{playerName}, {enr.package_name}, {fmtDate(enr.start_date)} to {fmtDate(enr.expiry_date)}</div>
+      <div className="bam-card" style={{ padding: "10px 14px", background: "#F9FAFD", marginBottom: 12, fontSize: 13 }}>
+        <div style={{ display: "flex", justifyContent: "space-between" }}><span>Package price</span><b>{fmtMoney(enr.amount)}</b></div>
+        {enr.credits !== null && <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4 }}><span>Sessions used</span><b>{enr.credits - enr.credits_remaining} of {enr.credits}</b></div>}
+      </div>
+      <div style={{ display: "flex", gap: 10, marginBottom: 10 }}>
+        <div style={{ flex: 1 }}><label className="bam-label">Refund amount (₱)</label><input type="number" className="bam-input" value={amount} onChange={(e) => setAmount(e.target.value)} /></div>
+        <div style={{ flex: 1 }}><label className="bam-label">Refund date</label><input type="date" className="bam-input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+      </div>
+      <label className="bam-label">Reason</label>
+      <input className="bam-input" style={{ marginBottom: 12 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Moved away" />
+      <label style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 13.5, marginBottom: 10 }}>
+        <input type="checkbox" style={{ marginTop: 3 }} checked={end} onChange={(e) => setEnd(e.target.checked)} />
+        <span>End this enrollment. It will show as Refunded and no longer counts as active. Attendance history stays.</span>
+      </label>
+      <div style={{ fontSize: 12.5, color: "var(--blue)", background: "#E9EFF9", padding: "10px 12px", borderRadius: 8, marginBottom: 12 }}>The refund is taken off Revenue on the refund date. The original payment stays in the records, and the Activity Log shows who did it.</div>
+      <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={save}>Save refund</button>
+    </Modal>
+  );
+}
+
+
+function InventoryTab({ merch, onAddStock, onRemoveStock, pools = {}, embedded }) {
   const [recentLog, setRecentLog] = useState([]);
   useEffect(() => { (async () => { const { data } = await supabase.from("stock_log").select("*").order("created_at", { ascending: false }).limit(300); setRecentLog(data || []); })(); }, []);
 
@@ -2897,7 +3726,9 @@ function InventoryTab({ merch, onAddStock, onRemoveStock }) {
   merch.forEach((m) => { (grouped[m.item] = grouped[m.item] || []).push(m); });
   const lastRestock = (skuId) => recentLog.find((l) => l.sku_id === skuId && l.qty > 0) || null;
   const latest = recentLog[0];
-  const REASON_LABELS = { restock: "Restock", damaged: "Damaged (returned)", lost: "Lost/stolen", correction: "Stock count correction", other: "Other" };
+  const REASON_LABELS = { restock: "Restock", damaged: "Damaged (returned)", lost: "Lost/stolen", correction: "Stock count correction", other: "Other", delivery: "Delivery (no printing)", printer_return: "Back from printer", fixed: "Fixed and put back", customer_return: "Customer return", exchange: "Exchange" };
+  const critOf = (m) => (m.critical_level != null ? m.critical_level : 3);
+  const isLow = (m) => m.stock <= critOf(m);
 
   const exportCSV = () => {
     const rows = [["Item", "Size", "Price", "Remaining Stock", "Last Restocked"]];
@@ -2912,15 +3743,15 @@ function InventoryTab({ merch, onAddStock, onRemoveStock }) {
     <div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10, marginBottom: 4 }}>
         <div>
-          <h2 className="bam-display" style={{ fontSize: 21, marginBottom: 4 }}>Inventory</h2>
-          <p style={{ color: "var(--muted)", marginTop: 0 }}>Live stock summary across all merchandise.</p>
+          {!embedded && <h2 className="bam-display" style={{ fontSize: 21, marginBottom: 4 }}>Inventory</h2>}
+          <p style={{ color: "var(--muted)", marginTop: 0 }}>Items on hand and ready to sell. Use Add Stock for items you already have or for corrections. New orders go through the Orders tab.</p>
         </div>
         <button className="bam-btn bam-btn-ghost" onClick={exportCSV}><Download size={14} /> Export Data</button>
       </div>
       <div style={{ display: "flex", gap: 14, marginBottom: 20, flexWrap: "wrap" }}>
         <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 160 }}><div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>Total units in stock</div><div className="bam-display" style={{ fontSize: 24 }}>{totalUnits}</div></div>
         <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 160 }}><div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>Inventory value</div><div className="bam-display" style={{ fontSize: 24 }}>{fmtMoney(totalValue)}</div></div>
-        <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 160 }}><div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>Items low on stock (≤3)</div><div className="bam-display" style={{ fontSize: 24, color: "var(--red)" }}>{merch.filter((m) => m.stock <= 3).length}</div></div>
+        <div className="bam-card" style={{ padding: 16, flex: 1, minWidth: 160 }}><div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>Items at or below critical level</div><div className="bam-display" style={{ fontSize: 24, color: "var(--red)" }}>{merch.filter(isLow).length}</div></div>
         <div className="bam-card" style={{ padding: 16, flex: 1.4, minWidth: 220 }}>
           <div style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600, marginBottom: 4 }}>Latest stock activity</div>
           {latest ? (
@@ -2940,14 +3771,15 @@ function InventoryTab({ merch, onAddStock, onRemoveStock }) {
             </div>
             <div style={{ flex: 1, minWidth: 320, overflowX: "auto" }}>
               <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead><tr><th>Size</th><th>Remaining stock</th><th>Last restocked</th><th></th></tr></thead>
+                <thead><tr><th>Size</th><th>Remaining stock</th><th>On the way</th><th>Last restocked</th><th></th></tr></thead>
                 <tbody>
                   {grouped[itemName].map((m) => {
                     const lr = lastRestock(m.id);
                     return (
                       <tr key={m.id}>
                         <td>{displaySize(m.size)}</td>
-                        <td className={m.stock <= 3 ? "bam-lowstock" : ""}>{m.stock}{m.stock <= 3 && <span className="bam-badge" style={{ marginLeft: 6, background: "#FDEEF0", color: "var(--red)" }}>Low</span>}</td>
+                        <td className={isLow(m) ? "bam-lowstock" : ""}>{m.stock}{isLow(m) && <span className="bam-badge" style={{ marginLeft: 6, background: "#FDEEF0", color: "var(--red)" }}>Low</span>}</td>
+                        <td style={{ color: "var(--muted)", fontSize: 13 }}>{(() => { const q = pools[m.id]; const n = q ? q.on_order + q.waiting + q.at_printer : 0; return n > 0 ? n : ""; })()}</td>
                         <td style={{ color: "var(--muted)", fontSize: 13 }}>{lr ? `${fmtDateTime(lr.created_at)} (+${lr.qty})` : "Never"}</td>
                         <td>
                           <div style={{ display: "flex", gap: 6 }}>
@@ -3030,12 +3862,21 @@ function SalesTab({ players, allPlayers, merch, user, onSaleRecorded }) {
   const [pickerQty, setPickerQty] = useState(1);
   const thumbFor = (skuId) => { const m = merch.find((x) => x.id === skuId); return m ? itemPhotoFor(merch, m.item) : null; };
   const [dayList, setDayList] = useState([]);
+  const [returnsBySale, setReturnsBySale] = useState({});
+  const [refundsToday, setRefundsToday] = useState([]);
+  const [returnSale, setReturnSale] = useState(null);
   const [exportFrom, setExportFrom] = useState(todayStr());
   const [exportTo, setExportTo] = useState(todayStr());
 
   const loadDay = async () => {
     const { data } = await supabase.from("sales").select("*").eq("date", date).order("created_at", { ascending: false });
     setDayList(data || []);
+    const ids = (data || []).map((x) => x.id);
+    const rr = ids.length ? await supabase.from("sale_returns").select("sale_id, sku_id, qty, resolution, reason").in("sale_id", ids) : { data: [] };
+    const map = {}; (rr.data || []).forEach((x) => { (map[x.sale_id] = map[x.sale_id] || []).push(x); });
+    setReturnsBySale(map);
+    const rf = await supabase.from("refunds").select("*").eq("refund_date", date).order("created_at", { ascending: false });
+    setRefundsToday(rf.error ? [] : (rf.data || []));
   };
   useEffect(() => { loadDay(); }, [date]);
 
@@ -3082,6 +3923,7 @@ function SalesTab({ players, allPlayers, merch, user, onSaleRecorded }) {
   };
 
   const voidSale = async (sale) => {
+    if (returnsBySale[sale.id]) { alert("This sale has a return or refund recorded, so it cannot be voided. The return already adjusted stock and Revenue."); return; }
     if (!confirm("Void this sale? Stock will be restored.")) return;
     for (const line of sale.lines) {
       const ids = line.kind === "kit" ? [line.jerseySkuId, line.shortSkuId] : [line.skuId];
@@ -3174,16 +4016,33 @@ function SalesTab({ players, allPlayers, merch, user, onSaleRecorded }) {
             {dayList.map((s) => (
               <tr key={s.id}>
                 <td style={{ fontWeight: 600 }}>{playerName(s.player_id)}</td>
-                <td style={{ fontSize: 13, color: "var(--muted)" }}>{s.lines.map((l) => `${l.label} ×${l.qty}`).join(", ")}</td>
+                <td style={{ fontSize: 13, color: "var(--muted)" }}>{s.lines.map((l) => `${l.label} ×${l.qty}`).join(", ")}
+                  {(returnsBySale[s.id] || []).map((r, i) => { const m = merch.find((x) => x.id === r.sku_id); return <div key={i} style={{ color: "var(--red)", marginTop: 2 }}>Returned: {m ? `${m.item}, ${displaySize(m.size)}` : "item"} ×{r.qty}, {r.resolution === "refund" ? "refunded" : "replaced"}</div>; })}
+                </td>
                 <td>{fmtMoney(s.discount)}</td>
                 <td style={{ fontWeight: 700 }}>{fmtMoney(s.total)}</td>
-                <td><button title="Void sale" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => voidSale(s)}><Trash2 size={13} /></button></td>
+                <td><div style={{ display: "flex", gap: 6 }}>
+                  <button title="Return an item from this sale" className="bam-btn bam-btn-ghost" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => setReturnSale(s)}>Return</button>
+                  <button title="Void sale" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => voidSale(s)}><Trash2 size={13} /></button>
+                </div></td>
               </tr>
             ))}
             {dayList.length === 0 && <tr><td colSpan={5} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No sales recorded for this date.</td></tr>}
           </tbody>
         </table>
       </div>
+      {refundsToday.length > 0 && (
+        <div className="bam-card" style={{ padding: "12px 16px", marginTop: 12, borderLeft: "3px solid var(--red)" }}>
+          <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>Refunds on {fmtDate(date)}</div>
+          {refundsToday.map((r) => (
+            <div key={r.id} style={{ display: "flex", justifyContent: "space-between", fontSize: 13, padding: "3px 0" }}>
+              <span>{playerName(r.player_id)}, {r.kind === "sale" ? "merchandise" : "package"}{r.reason ? `, ${r.reason}` : ""}</span>
+              <b style={{ color: "var(--red)" }}>-{fmtMoney(r.amount)}</b>
+            </div>
+          ))}
+        </div>
+      )}
+      {returnSale && <ReturnModal sale={returnSale} merch={merch} playerName={playerName} onClose={() => setReturnSale(null)} onSaved={async () => { setReturnSale(null); await loadDay(); await onSaleRecorded(); }} />}
 
       <div className="bam-card" style={{ padding: 16, marginTop: 16, display: "flex", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
         <div>
@@ -3319,12 +4178,14 @@ function RevenueTab({ players }) {
 
   const loadRange = async () => {
     setLoadingRows(true);
-    const [pay, sales, matches] = await Promise.all([
+    const [pay, sales, matches, refs] = await Promise.all([
       supabase.from("payment_log").select("*").gte("created_at", rangeFrom).lt("created_at", addDays(rangeTo, 1)),
       supabase.from("sales").select("*").gte("date", rangeFrom).lte("date", rangeTo),
       supabase.from("match_payments").select("*").gte("date", rangeFrom).lte("date", rangeTo),
+      supabase.from("refunds").select("*").gte("refund_date", rangeFrom).lte("refund_date", rangeTo),
     ]);
     const combined = [
+      ...((refs.data || []).map((r) => ({ id: r.id, date: r.refund_date, at: r.created_at, type: "Refund", player: playerName(r.player_id), description: `${r.kind === "sale" ? "Merchandise refund" : "Package refund"}${r.reason ? ", " + r.reason : ""}`, amount: -Number(r.amount) }))),
       ...(pay.data || []).map((p) => ({ id: p.id, date: p.created_at.slice(0, 10), at: p.created_at, type: "Enrollment", player: playerName(p.player_id), description: `${p.package_name}, ${p.term_label}`, amount: p.amount })),
       ...(sales.data || []).map((s) => ({ id: s.id, date: s.date, at: s.created_at, type: "Merchandise", player: playerName(s.player_id), description: s.lines.map((l) => `${l.label} ×${l.qty}`).join(", "), amount: s.total })),
       ...(matches.data || []).map((m) => ({ id: m.id, date: m.date, at: m.created_at, type: "Match Day", player: playerName(m.player_id), description: m.note || "Match day payment", amount: Math.max(0, m.amount - m.discount) })),
@@ -3336,7 +4197,7 @@ function RevenueTab({ players }) {
 
   useEffect(() => {
     (async () => {
-      const [payToday, saleToday, matchToday, payMonth, saleMonth, matchMonth, payAll, saleAll, matchAll] = await Promise.all([
+      const [payToday, saleToday, matchToday, payMonth, saleMonth, matchMonth, payAll, saleAll, matchAll, refToday, refMonth, refAll] = await Promise.all([
         supabase.from("payment_log").select("amount").gte("created_at", today).lt("created_at", addDays(today, 1)),
         supabase.from("sales").select("total").eq("date", today),
         supabase.from("match_payments").select("amount, discount").eq("date", today),
@@ -3346,12 +4207,15 @@ function RevenueTab({ players }) {
         supabase.from("payment_log").select("amount"),
         supabase.from("sales").select("total"),
         supabase.from("match_payments").select("amount, discount"),
+        supabase.from("refunds").select("amount").eq("refund_date", today),
+        supabase.from("refunds").select("amount").gte("refund_date", thisMonth + "-01"),
+        supabase.from("refunds").select("amount"),
       ]);
       const sum = (r, key) => (r.data || []).reduce((s, x) => s + Number(x[key] || 0), 0);
       const matchNet = (r) => (r.data || []).reduce((s, x) => s + Math.max(0, Number(x.amount || 0) - Number(x.discount || 0)), 0);
-      setTotalToday(sum(payToday, "amount") + sum(saleToday, "total") + matchNet(matchToday));
-      setTotalMonth(sum(payMonth, "amount") + sum(saleMonth, "total") + matchNet(matchMonth));
-      setTotalAllTime(sum(payAll, "amount") + sum(saleAll, "total") + matchNet(matchAll));
+      setTotalToday(sum(payToday, "amount") + sum(saleToday, "total") + matchNet(matchToday) - sum(refToday, "amount"));
+      setTotalMonth(sum(payMonth, "amount") + sum(saleMonth, "total") + matchNet(matchMonth) - sum(refMonth, "amount"));
+      setTotalAllTime(sum(payAll, "amount") + sum(saleAll, "total") + matchNet(matchAll) - sum(refAll, "amount"));
     })();
   }, []);
 
@@ -3370,7 +4234,7 @@ function RevenueTab({ players }) {
   );
 
   const typeBadge = (type) => {
-    const map = { Enrollment: { bg: "#E9EFF9", fg: "var(--blue)" }, Merchandise: { bg: "#FFF6DC", fg: "#8A6D1F" }, "Match Day": { bg: "#FBEAE9", fg: "var(--maroon)" } };
+    const map = { Enrollment: { bg: "#E9EFF9", fg: "var(--blue)" }, Merchandise: { bg: "#FFF6DC", fg: "#8A6D1F" }, "Match Day": { bg: "#FBEAE9", fg: "var(--maroon)" }, Refund: { bg: "#FBEAE9", fg: "var(--red)" } };
     const c = map[type] || { bg: "#F2F2F5", fg: "var(--muted)" };
     return <span className="bam-badge" style={{ background: c.bg, color: c.fg }}>{type}</span>;
   };
@@ -3406,7 +4270,7 @@ function RevenueTab({ players }) {
                 <td>{typeBadge(x.type)}</td>
                 <td style={{ fontWeight: 600 }}>{x.player}</td>
                 <td style={{ fontSize: 13, color: "var(--muted)" }}>{x.description}</td>
-                <td style={{ fontWeight: 700 }}>{fmtMoney(x.amount)}</td>
+                <td style={{ fontWeight: 700, color: x.amount < 0 ? "var(--red)" : undefined }}>{x.amount < 0 ? "-" + fmtMoney(-x.amount) : fmtMoney(x.amount)}</td>
               </tr>
             ))}
             {!loadingRows && rows.length === 0 && <tr><td colSpan={6} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No transactions in this date range.</td></tr>}

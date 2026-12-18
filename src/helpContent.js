@@ -547,7 +547,7 @@ export const HELP_SECTIONS = [
    {
     "t": "step",
     "n": "1.",
-    "x": "Add Stock when new merchandise arrives."
+    "x": "Add Stock for items you already have or for corrections. Anything you order from a supplier goes through the Orders tab instead, so the printer step and the counts stay correct."
    },
    {
     "t": "step",
@@ -558,6 +558,164 @@ export const HELP_SECTIONS = [
     "t": "step",
     "n": "3.",
     "x": "Use Export Data for a stock report at any time."
+   }
+  ]
+ },
+ {
+  "title": "Orders, printer and issues",
+  "blocks": [
+   {
+    "t": "p",
+    "x": "The Inventory page has four tabs: Stock, Orders, Outlook and Issues. Together they follow every item from the supplier, through the printer, to your shelf. Items only become sellable (On hand) after you count them back from the printer."
+   },
+   {
+    "t": "sub",
+    "x": "Placing an order"
+   },
+   {
+    "t": "step",
+    "n": "1.",
+    "x": "Go to Inventory, then Orders, then New order."
+   },
+   {
+    "t": "step",
+    "n": "2.",
+    "x": "Enter the supplier, the tracking number and the expected date."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "Pick an item, type the quantity for each size, and click Add to order. Tick Needs printing for items that go to the printer. Socks are set to skip the printer."
+   },
+   {
+    "t": "step",
+    "n": "4.",
+    "x": "Click Save order. The pieces now show as On order."
+   },
+   {
+    "t": "sub",
+    "x": "When a delivery arrives"
+   },
+   {
+    "t": "step",
+    "n": "1.",
+    "x": "Click Receive delivery and type or paste the tracking number to find the order."
+   },
+   {
+    "t": "step",
+    "n": "2.",
+    "x": "Type how many of each item arrived good and how many arrived damaged or wrong."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "If something is missing, leave Report the missing items ticked. It goes to Issues so you can tell the supplier. Untick it if the rest is simply still on its way."
+   },
+   {
+    "t": "step",
+    "n": "4.",
+    "x": "Items that need printing move to Waiting to print. Items with no printing go straight to On hand."
+   },
+   {
+    "t": "sub",
+    "x": "Printer"
+   },
+   {
+    "t": "step",
+    "n": "1.",
+    "x": "Click Send to printer, enter the printer and the quantity of each item you are sending. Send whatever has arrived, you do not have to wait for other orders."
+   },
+   {
+    "t": "step",
+    "n": "2.",
+    "x": "When the printer returns items, click Receive from printer and count each item and size. Orders get mixed at the printer, so you only count items, not orders."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "Good items are added to On hand and the stock history. Misprints are put on hold and go to Issues. Use Report missing for items that did not come back."
+   },
+   {
+    "t": "sub",
+    "x": "Issues"
+   },
+   {
+    "t": "p",
+    "x": "Issues lists everything to report to your supplier or printer, and every item on hold. Use Mark as reported once you have told them. Use Resolve to say what happened: sent back to the printer, replacement coming, fixed and put On hand, or written off."
+   },
+   {
+    "t": "sub",
+    "x": "Outlook and critical level"
+   },
+   {
+    "t": "p",
+    "x": "Outlook shows, for every size, what is On hand, Waiting, At the printer, On order and On hold, and the Total expected. Type a Critical level for each size, or use Set for all sizes on the item heading. When the total expected falls to that number or below, the item is flagged. The Dashboard low stock card uses the same numbers."
+   }
+  ]
+ },
+ {
+  "title": "Returns and refunds",
+  "blocks": [
+   {
+    "t": "p",
+    "x": "Customers sometimes return merchandise, and occasionally a package or camp is refunded. You type the refund amount each time. A refund is taken off Revenue on the day you save it, not on the day of the original sale."
+   },
+   {
+    "t": "sub",
+    "x": "Returning merchandise"
+   },
+   {
+    "t": "step",
+    "n": "1.",
+    "x": "Open Daily Sales and go to the date of the original sale."
+   },
+   {
+    "t": "step",
+    "n": "2.",
+    "x": "Click Return on that sale."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "Choose the item, quantity and reason."
+   },
+   {
+    "t": "step",
+    "n": "4.",
+    "x": "Choose Cash refund (confirm the amount) or Replace with another item."
+   },
+   {
+    "t": "step",
+    "n": "5.",
+    "x": "Choose where the returned item goes. Back to On hand if nothing is wrong with it, or On hold if it has a defect. Held items appear in Issues."
+   },
+   {
+    "t": "sub",
+    "x": "Refunding a package"
+   },
+   {
+    "t": "step",
+    "n": "1.",
+    "x": "Open Players and click the player's row."
+   },
+   {
+    "t": "step",
+    "n": "2.",
+    "x": "Under Package history, click Refund a package."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "Type the amount and the reason. Keep End this enrollment ticked if the player is no longer attending."
+   },
+   {
+    "t": "step",
+    "n": "4.",
+    "x": "The refund shows in Revenue as a negative line, and the Activity Log records who did it."
+   },
+   {
+    "t": "p",
+    "x": "A sale that has a return recorded cannot be voided. Refunds and returns appear in the Activity Log under Refunds and returns."
    }
   ]
  },
@@ -750,6 +908,30 @@ export const HELP_SECTIONS = [
    {
     "t": "a",
     "x": "Both are peso amounts subtracted from the first payment. The pro-rated adjustment is specifically for someone joining mid-season; the discount is for any other reason (returning player, sibling promo, etc.). Both can be used together."
+   },
+   {
+    "t": "q",
+    "x": "How do I add items I already have in stock?"
+   },
+   {
+    "t": "a",
+    "x": "Use Add Stock on the Stock tab. That is only for items you already own or for corrections. New orders from a supplier should go through Orders so they are tracked."
+   },
+   {
+    "t": "q",
+    "x": "A delivery came in short. What do I do?"
+   },
+   {
+    "t": "a",
+    "x": "Receive the delivery with what actually arrived and leave Report the missing items ticked. The shortage appears in Issues. When the rest arrives later, receive it again on the same order and the issue closes by itself."
+   },
+   {
+    "t": "q",
+    "x": "How do I get a warning before an item runs out?"
+   },
+   {
+    "t": "a",
+    "x": "Set a Critical level for it in Outlook. When the total expected (on hand plus everything on the way) reaches that number, the item is flagged."
    },
    {
     "t": "q",

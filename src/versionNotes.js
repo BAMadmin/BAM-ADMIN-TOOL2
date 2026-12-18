@@ -3,6 +3,23 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "5.0.0",
+    date: "18 Dec 2026",
+    title: "Orders, printer tracking, issues, returns and refunds",
+    changes: [
+      "Inventory now has four tabs: Stock, Orders, Outlook and Issues.",
+      "Orders: record each supplier order with its tracking number. Receive deliveries in parts, and record damaged or missing items.",
+      "Printer: send what has arrived to the printer, then count items back when they return, even when orders are mixed. Good items go to On hand automatically with a stock history entry. Misprints are put on hold.",
+      "Issues: one list of everything to report to the supplier or printer, and every item on hold, with Mark as reported and Resolve.",
+      "Outlook: see On hand, Waiting, At printer, On order and On hold per size, and set a Critical level. The Dashboard low stock card now uses your critical levels.",
+      "Daily Sales: new Return button for customer returns, with cash refund or replacement.",
+      "Players: new Refund a package button in the package history. Refunds are taken off Revenue on the day they are saved.",
+      "Revenue (Enrollment tab) shows refunds as negative lines and subtracts them from the totals.",
+      "Activity Log records all orders, printer trips, issues, returns and refunds.",
+      "Includes the 4.7.1 fix for the Enrollment tab. Needs migration_supply_chain.sql to be run once in Supabase.",
+    ],
+  },
+  {
     version: "4.7.1",
     date: "17 Dec 2026",
     title: "Enrollment tab fix",
