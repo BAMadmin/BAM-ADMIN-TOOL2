@@ -22,8 +22,13 @@ create index if not exists activity_log_created_idx on activity_log (created_at 
 create index if not exists activity_log_user_idx on activity_log (user_id);
 
 alter table activity_log enable row level security;
-drop policy if exists "activity_log_read_authenticated" on activity_log;
-create policy "activity_log_read_authenticated" on activity_log for select using (auth.role() = 'authenticated');
+-- (If the administrator update has already been run, its stricter admin-only rule is kept.)
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'activity_log' and policyname = 'activity_log_read_admin') then
+    drop policy if exists "activity_log_read_authenticated" on public.activity_log;
+    create policy "activity_log_read_authenticated" on public.activity_log for select using (auth.role() = 'authenticated');
+  end if;
+end $$;
 revoke insert, update, delete on activity_log from anon, authenticated;
 
 -- ---------------------------------------------------------------

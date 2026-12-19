@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, UserCircle2, CalendarDays, PackageSearch,
   Plus, X, Search, Pencil, Trash2, ChevronLeft, ChevronRight,
   CheckCircle2, Circle, AlertTriangle, CreditCard, Clock, ShieldCheck,
-  ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle, History, ChevronDown, Archive, ArchiveRestore
+  ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle, History, ChevronDown, Archive, ArchiveRestore, Bell, UserPlus, PackageMinus
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 import { VERSION_NOTES } from "./versionNotes";
@@ -150,6 +150,274 @@ function Thumb({ url, size = 48, radius = 8 }) {
     : <div style={{ width: size, height: size, background: "#EEF0F7", borderRadius: radius, display: "grid", placeItems: "center", color: "#9AA0BC", flex: "none" }}><ShoppingBag size={Math.round(size * 0.4)} strokeWidth={1.5} /></div>;
 }
 /* Neat grouped item picker: items in order, sizes in order, stock and price lined up in columns */
+/* ============================ v5.1.0 shared pickers ============================ */
+function useClickAway(ref, open, close) {
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => { if (ref.current && !ref.current.contains(e.target)) close(); };
+    const esc = (e) => { if (e.key === "Escape") close(); };
+    document.addEventListener("mousedown", away); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+}
+
+/* Searchable player picker: type part of a name or nickname to find a player fast. */
+function PlayerSelect({ players, value, onChange, placeholder = "Select player…", style }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [hi, setHi] = useState(0);
+  const ref = useRef(null);
+  const inputRef = useRef(null);
+  useClickAway(ref, open, () => setOpen(false));
+  useEffect(() => { if (open) { setQ(""); setHi(0); setTimeout(() => inputRef.current && inputRef.current.focus(), 0); } }, [open]);
+  const sel = players.find((p) => p.id === value);
+  const term = q.trim().toLowerCase();
+  const list = players.filter((p) => !term || p.name.toLowerCase().includes(term) || (p.nickname || "").toLowerCase().includes(term)).slice(0, 100);
+  const pick = (p) => { onChange(p.id); setOpen(false); };
+  const onKey = (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => Math.min(list.length - 1, h + 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => Math.max(0, h - 1)); }
+    else if (e.key === "Enter") { e.preventDefault(); if (list[hi]) pick(list[hi]); }
+  };
+  return (
+    <div ref={ref} className="bam-ms" style={style}>
+      <button type="button" className="bam-input bam-ms-trigger" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open}>
+        {sel ? <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}><Avatar player={sel} size={22} /><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sel.name}</span></span> : <span className="bam-ms-muted" style={{ fontSize: 13.5 }}>{placeholder}</span>}
+        <ChevronDown size={15} style={{ flex: "none", color: "var(--muted)" }} />
+      </button>
+      {open && (
+        <div className="bam-ms-panel" role="listbox" style={{ maxHeight: 360 }}>
+          <div style={{ position: "sticky", top: 0, background: "#fff", padding: 8, borderBottom: "1px solid var(--line)", zIndex: 1 }}>
+            <div style={{ position: "relative" }}>
+              <Search size={14} style={{ position: "absolute", left: 9, top: 10, color: "#9494AA" }} />
+              <input ref={inputRef} className="bam-input" style={{ paddingLeft: 28 }} placeholder="Type a name to search" value={q} onChange={(e) => { setQ(e.target.value); setHi(0); }} onKeyDown={onKey} />
+            </div>
+          </div>
+          {list.length === 0 && <div className="bam-ms-empty">No players match.</div>}
+          {list.map((p, i) => (
+            <button type="button" key={p.id} role="option" aria-selected={p.id === value} className={"bam-ps-row" + (p.id === value ? " selected" : "") + (i === hi ? " hi" : "")} onMouseEnter={() => setHi(i)} onClick={() => pick(p)}>
+              <Avatar player={p} size={24} />
+              <span className="n">{p.name}{p.nickname ? <span className="bam-ms-muted"> ({p.nickname})</span> : null}</span>
+            </button>
+          ))}
+          {players.length > 100 && !term && <div className="bam-ms-empty" style={{ fontSize: 12 }}>Showing the first 100. Type to narrow down.</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* A clean, modern date picker (Monday first). Value is YYYY-MM-DD. */
+function DatePick({ value, onChange, style }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useClickAway(ref, open, () => setOpen(false));
+  const base = value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : todayStr();
+  const [cursor, setCursor] = useState(() => new Date(base + "T00:00:00"));
+  useEffect(() => { if (open) setCursor(new Date(base + "T00:00:00")); }, [open]);
+  const y = cursor.getFullYear(), m = cursor.getMonth();
+  const first = new Date(y, m, 1);
+  const lead = (first.getDay() + 6) % 7;
+  const days = new Date(y, m + 1, 0).getDate();
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(null);
+  for (let d = 1; d <= days; d++) cells.push(`${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
+  const today = todayStr();
+  const monthName = cursor.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const pick = (d) => { onChange(d); setOpen(false); };
+  return (
+    <div ref={ref} className="bam-ms" style={style}>
+      <button type="button" className="bam-input bam-ms-trigger" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open}>
+        <span style={{ display: "flex", alignItems: "center", gap: 8 }}><CalendarDays size={15} style={{ color: "var(--muted)" }} />{value ? fmtDate(value) : "Choose a date"}</span>
+        <ChevronDown size={15} style={{ flex: "none", color: "var(--muted)" }} />
+      </button>
+      {open && (
+        <div className="bam-dp" role="dialog">
+          <div className="bam-dp-head">
+            <button type="button" className="bam-btn bam-btn-ghost" style={{ padding: 5 }} title="Previous month" onClick={() => setCursor(new Date(y, m - 1, 1))}><ChevronLeft size={15} /></button>
+            <b>{monthName}</b>
+            <button type="button" className="bam-btn bam-btn-ghost" style={{ padding: 5 }} title="Next month" onClick={() => setCursor(new Date(y, m + 1, 1))}><ChevronRight size={15} /></button>
+          </div>
+          <div className="bam-dp-grid">
+            {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <div key={d} className="w">{d}</div>)}
+            {cells.map((d, i) => d ? (
+              <button type="button" key={d} className={"d" + (d === value ? " sel" : "") + (d === today ? " today" : "") + (i % 7 >= 5 ? " we" : "")} onClick={() => pick(d)}>{Number(d.slice(8))}</button>
+            ) : <div key={"e" + i} />)}
+          </div>
+          <div className="bam-dp-foot">
+            <button type="button" className="bam-btn bam-btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => pick(today)}>Today</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ============================ Notifications (administrator only) ============================ */
+const NOTIFY_TABLES = ["locations", "packages", "refunds", "sales", "players", "profiles"];
+function noticeFor(r, nameOf) {
+  const who = r.user_id ? nameOf(r.user_id) : "Someone";
+  const d = r.new_data || r.old_data || {};
+  const t = r.table_name, a = r.action;
+  if (t === "locations") return `${who} ${a === "insert" ? "added" : a === "delete" ? "deleted" : "edited"} the location ${d.name || ""}`;
+  if (t === "packages") return `${who} ${a === "insert" ? "added" : a === "delete" ? "deleted" : "edited"} the package ${d.name || ""}`;
+  if (t === "refunds" && a === "insert") return `${who} saved a ${d.kind === "enrollment" ? "package" : "merchandise"} refund of ${fmtMoney(d.amount)}`;
+  if (t === "sales" && a === "delete") return `${who} voided a sale of ${fmtMoney((r.old_data || {}).total)}`;
+  if (t === "players" && a === "update" && (r.changed || []).includes("archived_at")) return `${who} ${r.new_data && r.new_data.archived_at ? "archived" : "restored"} the player ${d.name || ""}`;
+  if (t === "profiles" && a === "insert") return `${who} invited ${d.username || "a new user"}${d.email ? " (" + d.email + ")" : ""}`;
+  return null;
+}
+function NotifBell({ user, myProfile, nameOf, collapsed, onGoto, onSeen }) {
+  const [items, setItems] = useState([]);
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useClickAway(ref, open, () => setOpen(false));
+  const load = async () => {
+    const since = new Date(Date.now() - 14 * 86400000).toISOString();
+    const { data, error } = await supabase.from("activity_log").select("id, created_at, user_id, table_name, action, changed, old_data, new_data").in("table_name", NOTIFY_TABLES).gt("created_at", since).order("created_at", { ascending: false }).limit(200);
+    if (error) return;
+    setItems((data || []).filter((r) => r.user_id !== user.id).map((r) => ({ r, text: noticeFor(r, nameOf) })).filter((x) => x.text).slice(0, 40));
+  };
+  useEffect(() => { load(); const t = setInterval(load, 60000); return () => clearInterval(t); }, []);
+  useEffect(() => { if (open) load(); }, [open]);
+  const seen = myProfile && myProfile.notif_seen_at ? new Date(myProfile.notif_seen_at).getTime() : 0;
+  const unread = items.filter((x) => new Date(x.r.created_at).getTime() > seen).length;
+  const markRead = async () => {
+    const { error } = await supabase.from("profiles").update({ notif_seen_at: new Date().toISOString() }).eq("id", user.id);
+    if (error) { alert("Could not mark as read: " + error.message + "\n\nIf this is the first time, run migration_admin_roles.sql in Supabase."); return; }
+    await onSeen();
+  };
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <button className="bam-toggle" title="Notifications" onClick={() => setOpen((o) => !o)}>
+        <span style={{ position: "relative", display: "inline-flex" }}>
+          <Bell size={17} strokeWidth={1.6} />
+          {unread > 0 && <span className="bam-bell-n">{unread > 9 ? "9+" : unread}</span>}
+        </span>
+        <span className="bam-label-txt">Notifications</span>
+      </button>
+      {open && (
+        <div className="bam-bell-pop">
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 14px", borderBottom: "1px solid var(--line)" }}>
+            <b style={{ fontSize: 14 }}>Notifications</b>
+            <button className="bam-btn bam-btn-ghost" style={{ padding: "3px 9px", fontSize: 12 }} disabled={unread === 0} onClick={markRead}>Mark all as read</button>
+          </div>
+          <div style={{ maxHeight: 360, overflowY: "auto" }} className="bam-scroll">
+            {items.length === 0 && <div style={{ padding: 18, color: "var(--muted)", fontSize: 13 }}>Nothing new in the last 14 days.</div>}
+            {items.map(({ r, text }) => {
+              const isNew = new Date(r.created_at).getTime() > seen;
+              return (
+                <div key={r.id} style={{ padding: "9px 14px", borderBottom: "1px solid #F0F1F7", background: isNew ? "#F2F6FC" : "#fff", fontSize: 13 }}>
+                  <div style={{ fontWeight: isNew ? 600 : 400 }}>{text}</div>
+                  <div style={{ fontSize: 11.5, color: "var(--muted)", marginTop: 2 }}>{fmtDateTime(r.created_at)}</div>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ padding: "8px 14px", borderTop: "1px solid var(--line)" }}>
+            <button className="bam-btn bam-btn-ghost" style={{ padding: "4px 10px", fontSize: 12 }} onClick={() => { setOpen(false); onGoto("activity"); }}>Open Activity Log</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ============================ Users (administrator only) ============================ */
+function UsersTab({ profiles, onInvited }) {
+  const [invite, setInvite] = useState(false);
+  const sorted = [...profiles].sort((a, b) => (a.role === "admin" ? -1 : 0) - (b.role === "admin" ? -1 : 0) || (a.username || "").localeCompare(b.username || ""));
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
+        <div>
+          <h2 className="bam-display" style={{ fontSize: 21, margin: 0 }}>Users</h2>
+          <p style={{ color: "var(--muted)", margin: "4px 0 0" }}>Only people you invite here can sign in. Administrators can open the Activity Log and invite users.</p>
+        </div>
+        <button className="bam-btn bam-btn-primary" onClick={() => setInvite(true)}><UserPlus size={15} /> Invite user</button>
+      </div>
+      <div className="bam-card" style={{ overflow: "hidden" }}>
+        <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Added</th></tr></thead>
+          <tbody>
+            {sorted.map((p) => (
+              <tr key={p.id}>
+                <td style={{ fontWeight: 600 }}>{p.username}</td>
+                <td style={{ color: "var(--muted)" }}>{p.email}</td>
+                <td>{p.role === "admin" ? <span className="bam-badge" style={{ background: "#E9EFF9", color: "var(--blue)" }}>Administrator</span> : <span className="bam-badge" style={{ background: "#EEF0F6", color: "#666982" }}>Staff</span>}</td>
+                <td style={{ color: "var(--muted)" }}>{p.created_at ? fmtDate(p.created_at.slice(0, 10)) : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {invite && <InviteUserModal onClose={() => setInvite(false)} onDone={async () => { await onInvited(); }} />}
+    </div>
+  );
+}
+function InviteUserModal({ onClose, onDone }) {
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const send = async () => {
+    if (!name.trim()) { setMsg({ bad: true, t: "Enter the person's name." }); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setMsg({ bad: true, t: "Enter a valid email address." }); return; }
+    setBusy(true); setMsg(null);
+    try {
+      const { data, error } = await supabase.functions.invoke("invite-user", { body: { email: email.trim(), username: name.trim(), redirectTo: window.location.origin } });
+      let text = data && data.error ? data.error : error ? error.message : null;
+      if (error && error.context && typeof error.context.json === "function") { try { const j = await error.context.json(); if (j && j.error) text = j.error; } catch (e) {} }
+      if (text) {
+        if (/not found|404|Failed to send|FunctionsFetchError|FunctionsRelayError/i.test(text)) text = "The invitation service is not set up yet. Follow the Supabase steps for the invite-user function, then try again.";
+        setMsg({ bad: true, t: text });
+      } else {
+        setMsg({ bad: false, t: `Invitation sent to ${email.trim()}. They will get an email with a link to choose a password.` });
+        setName(""); setEmail("");
+        await onDone();
+      }
+    } catch (e) { setMsg({ bad: true, t: e.message || "Could not send the invitation." }); }
+    setBusy(false);
+  };
+  return (
+    <Modal title="Invite user" onClose={onClose}>
+      <label className="bam-label">Name</label>
+      <input className="bam-input" style={{ marginBottom: 12 }} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Joel" />
+      <label className="bam-label">Email</label>
+      <input type="email" className="bam-input" style={{ marginBottom: 12 }} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" />
+      <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 0 }}>They will receive an email. After clicking the link they choose their own password. New users get Staff access.</p>
+      {msg && <div style={{ fontSize: 13, marginBottom: 12, padding: "9px 12px", borderRadius: 8, background: msg.bad ? "#FBEAE9" : "#E6F3EC", color: msg.bad ? "#7A0F1E" : "#1E6B45" }}>{msg.t}</div>}
+      <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={send}>{busy ? "Sending…" : "Send invitation"}</button>
+    </Modal>
+  );
+}
+
+/* ============================ Parents: details ============================ */
+const RELATIONSHIPS = ["Mother", "Father", "Guardian", "Other"];
+function ParentDetailModal({ parent, kids, onClose, onEdit }) {
+  return (
+    <Modal title={parent.name} onClose={onClose}>
+      <div style={{ display: "grid", gridTemplateColumns: "auto 1fr", gap: "6px 14px", fontSize: 13.5, marginBottom: 16 }}>
+        <span style={{ color: "var(--muted)" }}>Role</span><span>{parent.relationship || "Parent"}</span>
+        <span style={{ color: "var(--muted)" }}>Phone</span><span>{parent.phone || ""}</span>
+        <span style={{ color: "var(--muted)" }}>Email</span><span>{parent.email || ""}</span>
+      </div>
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>Linked players</div>
+      {kids.length === 0 && <div style={{ color: "#9494AA", fontSize: 13 }}>No players linked.</div>}
+      {kids.map((k) => (
+        <div key={k.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+          <Avatar player={k} size={28} />
+          <div style={{ flex: 1 }}>
+            <div style={{ fontWeight: 600 }}>{k.name}</div>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>Born {fmtDate(k.birth_date)}, age {age(k.birth_date)}</div>
+          </div>
+        </div>
+      ))}
+      <button className="bam-btn bam-btn-ghost" style={{ marginTop: 14 }} onClick={onEdit}><Pencil size={13} /> Edit</button>
+    </Modal>
+  );
+}
+
 function MerchSelect({ options, value, onChange, placeholder, stockOf, showPrice, style }) {
   const [open, setOpen] = useState(false);
   const [openItem, setOpenItem] = useState(null);
@@ -292,6 +560,27 @@ const Style = () => (
     .bam-day:hover { border-color:var(--blue); box-shadow:0 0 0 2px #DCE6F5; }
     .bam-day.today { border-color:var(--red); border-width:2px; }
     .bam-lowstock { color:var(--red); font-weight:500; }
+    .bam-root h2 { margin-top:0; }
+    .bam-table.compact { table-layout:fixed; }
+    .bam-table.compact th { padding:5px 10px; font-size:12px; }
+    .bam-table.compact td { padding:4px 10px; font-size:12.5px; overflow:hidden; text-overflow:ellipsis; }
+    .bam-ps-row { display:flex; align-items:center; gap:10px; width:100%; padding:7px 12px; background:#fff; border:0; border-bottom:1px solid #F0F1F7; font-family:inherit; font-size:13.5px; cursor:pointer; text-align:left; color:var(--ink); }
+    .bam-ps-row.hi, .bam-ps-row:hover { background:#EEF3FB; }
+    .bam-ps-row.selected { background:#E9EFF9; font-weight:600; }
+    .bam-ps-row .n { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .bam-dp { position:absolute; z-index:60; top:calc(100% + 4px); left:0; width:268px; background:#fff; border:1px solid var(--line); border-radius:12px; box-shadow:0 10px 28px rgba(24,23,51,.16); padding:10px; }
+    .bam-dp-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; font-size:13.5px; }
+    .bam-dp-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+    .bam-dp-grid .w { font-size:11px; color:var(--muted); text-align:center; padding:4px 0; }
+    .bam-dp-grid .d { height:32px; border:0; background:transparent; border-radius:8px; font-family:inherit; font-size:13px; color:var(--ink); cursor:pointer; }
+    .bam-dp-grid .d:hover { background:#EEF3FB; }
+    .bam-dp-grid .d.we { color:var(--muted); }
+    .bam-dp-grid .d.today { box-shadow:inset 0 0 0 1.5px var(--red); }
+    .bam-dp-grid .d.sel { background:var(--blue); color:#fff; font-weight:600; }
+    .bam-dp-foot { display:flex; justify-content:flex-end; margin-top:6px; }
+    .bam-bell-n { position:absolute; top:-6px; right:-8px; min-width:16px; height:16px; padding:0 4px; border-radius:8px; background:var(--red); color:#fff; font-size:10px; font-weight:600; display:grid; place-items:center; }
+    .bam-bell-pop { position:fixed; left:calc(var(--side-w) + 8px); bottom:96px; width:340px; background:#fff; color:var(--ink); border:1px solid var(--line); border-radius:12px; box-shadow:0 14px 36px rgba(24,23,51,.22); z-index:80; overflow:hidden; }
+    .collapsed .bam-bell-pop { left:calc(var(--rail-w) + 8px); }
 
     /* Sidebar */
     .bam-side { width:var(--side-w); flex:none; background:linear-gradient(180deg,#181733 0%,#18285a 62%,#154284 100%); color:#fff; display:flex; flex-direction:column; padding:18px 12px 12px; position:sticky; top:0; height:100vh; transition:width .2s ease; overflow:hidden; }
@@ -354,9 +643,9 @@ const Style = () => (
     .bam-fu { padding:14px 16px; min-width:0; }
     .bam-fu h4 { margin:0 0 2px; font-weight:500; font-size:13.5px; }
     .bam-fu .d { color:var(--muted); font-size:12px; margin-bottom:8px; }
-    .bam-fu-row { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid var(--line); font-size:13px; }
+    .bam-fu-row { display:flex; justify-content:space-between; gap:8px; padding:4px 0; border-top:1px solid var(--line); font-size:12.5px; }
     .bam-fu-row span:first-child { min-width:0; overflow:hidden; text-overflow:ellipsis; }
-    .bam-wk { min-width:820px; padding:6px 18px 10px; }
+    .bam-wk { min-width:820px; padding:6px 34px 10px 18px; }
     .bam-wk-row { display:grid; grid-template-columns:170px repeat(7,1fr) 56px; align-items:end; gap:6px; padding:8px 0; border-top:1px solid var(--line); }
     .bam-wk-row.head { border-top:0; align-items:center; color:var(--muted); font-size:12px; padding-bottom:4px; }
     .bam-wk-name { display:flex; align-items:center; gap:8px; font-weight:500; align-self:center; }
@@ -453,24 +742,10 @@ function AuthScreen() {
     if (mode === "forgot") { await sendReset(); return; }
     setError(""); setNotice("");
     if (!email.trim() || !password) { setError("Enter an email and password."); return; }
-    if (mode === "signup" && !username.trim()) { setError("Enter a username."); return; }
     setBusy(true);
     try {
-      if (mode === "signup") {
-        const { data, error: signUpErr } = await supabase.auth.signUp({ email: email.trim(), password });
-        if (signUpErr) throw signUpErr;
-        if (data.user) {
-          const { error: profileErr } = await supabase.from("profiles").insert({ id: data.user.id, username: username.trim(), email: email.trim() });
-          if (profileErr) throw profileErr;
-        }
-        if (!data.session) {
-          setNotice("Account created. Check your email to confirm, then sign in.");
-          setMode("signin");
-        }
-      } else {
-        const { error: signInErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (signInErr) throw signInErr;
-      }
+      const { error: signInErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (signInErr) throw signInErr;
     } catch (err) {
       setError(err.message || "Something went wrong.");
     } finally {
@@ -491,16 +766,7 @@ function AuthScreen() {
           <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 6 }}>Reset your password</div>
         )}
         {mode === "forgot" && <p style={{ color: "var(--muted)", fontSize: 12.5, marginTop: 0, marginBottom: 14 }}>Enter the email you sign in with. We will send you a link to choose a new password.</p>}
-        {mode !== "forgot" && <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-          <button type="button" className="bam-btn" style={{ flex: 1, justifyContent: "center", background: mode === "signin" ? "var(--navy)" : "#fff", color: mode === "signin" ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }} onClick={() => { setMode("signin"); setError(""); }}>Sign In</button>
-          <button type="button" className="bam-btn" style={{ flex: 1, justifyContent: "center", background: mode === "signup" ? "var(--navy)" : "#fff", color: mode === "signup" ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }} onClick={() => { setMode("signup"); setError(""); }}>Sign Up</button>
-        </div>}
-        {mode === "signup" && (
-          <>
-            <label className="bam-label">Username</label>
-            <input className="bam-input" style={{ marginBottom: 12 }} value={username} onChange={(e) => setUsername(e.target.value)} onKeyDown={onKeyDown} />
-          </>
-        )}
+        {mode !== "forgot" && <div style={{ fontWeight: 500, fontSize: 15, marginBottom: 14 }}>Sign in</div>}
         <label className="bam-label">Email</label>
         <input type="email" className="bam-input" style={{ marginBottom: 12 }} value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={onKeyDown} autoFocus />
         {mode !== "forgot" && <>
@@ -512,11 +778,11 @@ function AuthScreen() {
             <button type="button" onClick={() => { setMode("forgot"); setError(""); setNotice(""); }} style={{ background: "none", border: 0, padding: 0, color: "var(--blue)", fontSize: 12.5, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" }}>Forgot password?</button>
           </div>
         )}
-        {mode === "signup" && <div style={{ marginBottom: 8 }} />}
+        {mode === "signin" && <p style={{ fontSize: 12, color: "var(--muted)", margin: "0 0 12px" }}>Access is by invitation only. Ask an administrator if you need an account.</p>}
         {error && <div style={{ color: "var(--red)", fontSize: 13, marginBottom: 12 }}>{error}</div>}
         {notice && <div style={{ color: "var(--blue)", fontSize: 13, marginBottom: 12 }}>{notice}</div>}
         <button type="button" className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={submit}>
-          {busy ? "Please wait…" : mode === "signup" ? "Create account" : mode === "forgot" ? "Send reset link" : "Sign in"}
+          {busy ? "Please wait…" : mode === "forgot" ? "Send reset link" : "Sign in"}
         </button>
         {mode === "forgot" && (
           <div style={{ marginTop: 12, textAlign: "center" }}>
@@ -597,7 +863,7 @@ function SetPasswordScreen({ title, intro, onDone, onCancel, asModal }) {
 }
 
 export default function App() {
-  const [recovery, setRecovery] = useState(false);
+  const [recovery, setRecovery] = useState(() => { try { return /type=invite/.test(window.location.hash || ""); } catch (e) { return false; } });
   const [session, setSession] = useState(undefined);
   const [connError, setConnError] = useState(null);
 
@@ -626,7 +892,7 @@ export default function App() {
   }
   if (session === undefined) return <div className="bam-root" style={{ minHeight: "100vh" }}><Style /></div>;
   if (!session) return <AuthScreen />;
-  if (recovery) return <SetPasswordScreen title="Choose a new password" intro="You followed a reset link. Choose a new password to finish." onDone={() => { try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {} setRecovery(false); }} />;
+  if (recovery) return <SetPasswordScreen title="Choose your password" intro="Welcome to BAM Admin Tool. Choose a password to finish setting up your account." onDone={() => { try { window.history.replaceState(null, "", window.location.pathname); } catch (e) {} setRecovery(false); }} />;
   return <ClubApp user={session.user} />;
 }
 
@@ -670,6 +936,9 @@ function ClubApp({ user }) {
   const [packageModal, setPackageModal] = useState(null);
   const [locationModal, setLocationModal] = useState(null);
   const [search, setSearch] = useState("");
+  const [invStart, setInvStart] = useState("stock");
+  const [invNonce, setInvNonce] = useState(0);
+  const isAdmin = !!(myProfile && myProfile.role === "admin");
 
   const profileName = (id) => profiles.find((p) => p.id === id)?.username || "Unknown";
   const parentById = (id) => parents.find((p) => p.id === id);
@@ -703,18 +972,23 @@ function ClubApp({ user }) {
 
   /* ---- parents / players ---- */
   const upsertParent = async (parent) => {
-    if (parent.id) await supabase.from("parents").update({ name: parent.name, phone: parent.phone, email: parent.email, updated_by: user.id, updated_at: new Date().toISOString() }).eq("id", parent.id);
-    else await supabase.from("parents").insert({ name: parent.name, phone: parent.phone, email: parent.email, created_by: user.id });
+    let res;
+    if (parent.id) res = await supabase.from("parents").update({ name: parent.name, relationship: parent.relationship, phone: parent.phone, email: parent.email || null, updated_by: user.id, updated_at: new Date().toISOString() }).eq("id", parent.id);
+    else res = await supabase.from("parents").insert({ name: parent.name, relationship: parent.relationship, phone: parent.phone, email: parent.email || null, created_by: user.id });
+    if (res.error) alert("Could not save: " + res.error.message + (/relationship/.test(res.error.message) ? "\n\nRun migration_parent_roles.sql in Supabase first." : ""));
     await fetchCore();
   };
   const deleteParent = async (id) => {
-    if (allPlayers.some((p) => p.parent_id === id)) { alert("This parent still has players linked. Reassign or remove those players first."); return; }
+    if (allPlayers.some((p) => p.parent_id === id || p.parent2_id === id)) { alert("This parent still has players linked. Reassign or remove those players first."); return; }
     await supabase.from("parents").delete().eq("id", id);
     await fetchCore();
   };
   const upsertPlayer = async (player) => {
-    if (player.id) await supabase.from("players").update({ name: player.name, nickname: player.nickname, birth_date: player.birthDate, parent_id: player.parentId, updated_by: user.id, updated_at: new Date().toISOString() }).eq("id", player.id);
-    else await supabase.from("players").insert({ name: player.name, nickname: player.nickname, birth_date: player.birthDate, parent_id: player.parentId, created_by: user.id });
+    const row = { name: player.name, nickname: player.nickname, birth_date: player.birthDate, parent_id: player.parentId, parent2_id: player.parent2Id || null };
+    let res;
+    if (player.id) res = await supabase.from("players").update({ ...row, updated_by: user.id, updated_at: new Date().toISOString() }).eq("id", player.id);
+    else res = await supabase.from("players").insert({ ...row, created_by: user.id });
+    if (res.error) alert("Could not save: " + res.error.message + (/parent2_id/.test(res.error.message) ? "\n\nRun migration_parent_roles.sql in Supabase first." : ""));
     await fetchCore();
   };
   const archivePlayer = async (id) => {
@@ -1006,7 +1280,7 @@ function ClubApp({ user }) {
     { id: "sales", label: "Daily Sales", icon: Receipt },
     { id: "matchdays", label: "Match Days", icon: Trophy },
     { id: "revenue", label: "Enrollment", icon: Wallet },
-    { id: "activity", label: "Activity Log", icon: History },
+    ...(isAdmin ? [{ id: "activity", label: "Activity Log", icon: History }, { id: "users", label: "Users", icon: UserPlus }] : []),
     { id: "help", label: "Help / Manual", icon: HelpCircle },
   ];
 
@@ -1033,6 +1307,7 @@ function ClubApp({ user }) {
           <button className="bam-toggle" onClick={toggleSide} title={collapsed ? "Expand menu" : "Collapse menu"}>
             <ChevronLeft size={17} strokeWidth={1.6} /> <span className="bam-label-txt">Collapse menu</span>
           </button>
+          {isAdmin && <NotifBell user={user} myProfile={myProfile} nameOf={profileName} collapsed={collapsed} onGoto={setTab} onSeen={fetchCore} />}
           <div className="bam-who">
             <div className="dot">{(myProfile?.username || user.email || "?").slice(0, 1).toUpperCase()}</div>
             <div className="txt">
@@ -1048,7 +1323,7 @@ function ClubApp({ user }) {
       <div className="bam-scroll" style={{ flex: 1, minWidth: 0, padding: "26px 30px", overflowY: "auto", background: "var(--bg)" }}>
         {error && <div className="bam-badge" style={{ background: "#FDEEF0", color: "var(--red)", marginBottom: 12 }}><AlertTriangle size={12} /> {error}</div>}
 
-        {tab === "dashboard" && <Dashboard players={players} allPlayers={allPlayers} parents={parents} enrollments={enrollments.filter((e) => players.some((p) => p.id === e.player_id))} merch={merch} packages={packages} locations={locations} user={user} onGoto={setTab} onAddPlayer={() => setPlayerModal({})} />}
+        {tab === "dashboard" && <Dashboard players={players} allPlayers={allPlayers} parents={parents} enrollments={enrollments.filter((e) => players.some((p) => p.id === e.player_id))} merch={merch} packages={packages} locations={locations} user={user} onGoto={setTab} />}
         {tab === "players" && (
           <PlayersTab players={players} archivedPlayers={allPlayers.filter((p) => p.archived_at)} profileName={profileName} enrollments={enrollments} packages={packages} parentById={parentById}
             search={search} setSearch={setSearch}
@@ -1057,16 +1332,17 @@ function ClubApp({ user }) {
             onRestore={(p) => restorePlayer(p.id)}
             onEnroll={(id) => setEnrollModal(id)} onPayTerm={payNextTerm} onExtend={(enr) => setExtendModal(enr)} onRefund={(enr) => setRefundModal(enr)} profileName={profileName} />
         )}
-        {tab === "parents" && <ParentsTab parents={parents} players={players} onAdd={() => setParentModal({})} onEdit={(p) => setParentModal(p)} onDelete={deleteParent} />}
+        {tab === "parents" && <ParentsTab parents={parents} players={allPlayers.filter((p) => !p.archived_at)} onAdd={() => setParentModal({})} onEdit={(p) => setParentModal(p)} onDelete={deleteParent} />}
         {tab === "attendance" && <AttendanceTab players={players} allPlayers={allPlayers} enrollments={enrollments} packages={packages} locations={locations} user={user} onDataChanged={fetchCore} />}
         {tab === "packages" && <PackagesTab packages={packages} enrollments={enrollments} onAdd={() => setPackageModal({ sortOrder: Math.max(0, ...packages.map((p) => p.sort_order || 0)) + 1 })} onEdit={(p) => setPackageModal(p)} onDelete={deletePackage} />}
         {tab === "locations" && <LocationsTab locations={locations} onAdd={() => setLocationModal({ sortOrder: Math.max(0, ...locations.map((l) => l.sort_order || 0)) + 1 })} onEdit={(l) => setLocationModal(l)} onDelete={deleteLocation} />}
         {tab === "merch" && <MerchTab merch={merch} onAdd={() => setMerchModal({ bulk: true })} onEdit={(m) => setMerchModal(m)} onDelete={deleteMerch} onPhoto={uploadMerchPhoto} onRemovePhoto={removeMerchPhoto} onMove={moveItem} onRename={renameItem} />}
-        {tab === "inventory" && <InventoryHub merch={merch} allPlayers={allPlayers} onAddStock={(m) => setStockModal(m)} onRemoveStock={(m) => setRemoveStockModal(m)} onChanged={fetchCore} profileName={profileName} />}
-        {tab === "sales" && <SalesTab players={players} allPlayers={allPlayers} merch={merch} user={user} onSaleRecorded={fetchCore} />}
+        {tab === "inventory" && <InventoryHub key={invNonce} initialView={invStart} merch={merch} allPlayers={allPlayers} onAddStock={(m) => setStockModal(m)} onRemoveStock={(m) => setRemoveStockModal(m)} onChanged={fetchCore} profileName={profileName} />}
+        {tab === "sales" && <SalesTab players={players} allPlayers={allPlayers} merch={merch} user={user} onSaleRecorded={fetchCore} onEnroll={(id) => setEnrollModal(id)} />}
         {tab === "matchdays" && <MatchDaysTab players={players} allPlayers={allPlayers} user={user} />}
         {tab === "revenue" && <RevenueTab players={allPlayers} />}
-        {tab === "activity" && <ActivityTab profiles={profiles} players={allPlayers} parents={parents} locations={locations} packages={packages} merch={merch} profileName={profileName} />}
+        {tab === "users" && isAdmin && <UsersTab profiles={profiles} onInvited={fetchCore} />}
+        {tab === "activity" && isAdmin && <ActivityTab profiles={profiles} players={allPlayers} parents={parents} locations={locations} packages={packages} merch={merch} profileName={profileName} />}
         {tab === "help" && <HelpTab />}
       </div>
 
@@ -1084,7 +1360,7 @@ function ClubApp({ user }) {
           ? <AddProductModal onClose={() => setMerchModal(null)} onSave={async (item, price, sizes, stock) => { await addProductBulk(item, price, sizes, stock); setMerchModal(null); }} />
           : <EditMerchModal sku={merchModal} onClose={() => setMerchModal(null)} onSave={async (m) => { await upsertMerch(m); setMerchModal(null); }} />
       )}
-      {stockModal && <AddStockModal sku={stockModal} onClose={() => setStockModal(null)} onSave={async (qty, note) => { await addStock(stockModal, qty, note); setStockModal(null); }} />}
+      {stockModal && <AddStockModal sku={stockModal} onGoOrders={() => { setStockModal(null); setInvStart("orders"); setInvNonce((n) => n + 1); setTab("inventory"); }} onClose={() => setStockModal(null)} onSave={async (qty, note) => { await addStock(stockModal, qty, note); setStockModal(null); }} />}
       {removeStockModal && <RemoveStockModal sku={removeStockModal} onClose={() => setRemoveStockModal(null)} onSave={async (qty, reason, note) => { await removeStock(removeStockModal, qty, reason, note); setRemoveStockModal(null); }} />}
     </div>
   );
@@ -1149,7 +1425,7 @@ function packageTypeOf(enr) {
   return null;
 }
 
-function Dashboard({ players, allPlayers, parents, enrollments, merch, packages, locations, user, onGoto, onAddPlayer }) {
+function Dashboard({ players, allPlayers, parents, enrollments, merch, packages, locations, user, onGoto }) {
   const [recent, setRecent] = useState({ sales: [], payments: [], match: [] });
   const [weekRows, setWeekRows] = useState([]);
   const today = todayStr();
@@ -1271,7 +1547,6 @@ function Dashboard({ players, allPlayers, parents, enrollments, merch, packages,
           <h2 style={{ fontSize: 24, fontWeight: 500, margin: 0 }}>Dashboard</h2>
           <div style={{ color: "var(--muted)", marginTop: 2 }}>{longDate}</div>
         </div>
-        <button className="bam-btn bam-btn-primary" onClick={onAddPlayer}><Plus size={15} /> Add player</button>
       </div>
 
       <div className="bam-kpis" style={{ gridTemplateColumns: "minmax(0, 360px)" }}>
@@ -1449,12 +1724,12 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
       (trainingRows || []).forEach((r) => { (byPlayer[r.player_id] = byPlayer[r.player_id] || new Set()).add(r.date); });
       const pctFor = (playerId) => (allDates.size ? Math.round(((byPlayer[playerId]?.size || 0) / allDates.size) * 100) : null);
 
-      const rows = [["Player Name", "Nickname", "Birthday", "Age", "Package", "Credits Remaining", "Expiry Date", "Parent", `Attendance % (${coverageFrom} to ${coverageTo})`]];
+      const rows = [["Player Name", "Nickname", "Birthday", "Age", "Package", "Credits Remaining", "Expiry Date", "Parent", "Parent Phone", `Attendance % (${coverageFrom} to ${coverageTo})`]];
       sorted.forEach((p) => {
         const enr = activeEnrollmentFor(enrollments, p.id, today);
         const parent = parentById(p.parent_id);
         const pct = pctFor(p.id);
-        rows.push([p.name, p.nickname || "", p.birth_date, age(p.birth_date), enr ? (enr.package_name + (enr.plan ? `, ${planLabel(enr.plan)}` : "")) : "", enr ? (enr.credits !== null ? `${enr.credits_remaining}/${enr.credits}` : "Unlimited") : "", enr ? enr.expiry_date : "", parent ? parent.name : "", pct === null ? "" : pct + "%"]);
+        rows.push([p.name, p.nickname || "", p.birth_date, age(p.birth_date), enr ? (enr.package_name + (enr.plan ? `, ${planLabel(enr.plan)}` : "")) : "", enr ? (enr.credits !== null ? `${enr.credits_remaining}/${enr.credits}` : "Unlimited") : "", enr ? enr.expiry_date : "", parent ? parent.name : "", parent ? (parent.phone || "") : "", pct === null ? "" : pct + "%"]);
       });
       downloadCSV("players.csv", rows);
     } finally {
@@ -1522,7 +1797,6 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
               <th>Age</th>
               <th style={{ cursor: "pointer" }} onClick={() => clickSort("package")}>Package{arrow("package")}</th>
               <th>Credits / Expiry</th>
-              <th>Parent</th>
               <th></th>
             </tr>
           </thead>
@@ -1540,7 +1814,6 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
                     <td>{age(p.birth_date)}</td>
                     <td>{enr ? <>{enr.package_name}{enr.plan && <span style={{ color: "var(--muted)" }}>, {planLabel(enr.plan)}</span>}</> : <span className="bam-badge" style={{ background: "#FDEEF0", color: "var(--red)" }}>No package</span>}</td>
                     <td>{enr ? <span className="bam-badge" style={{ background: "#E9EFF9", color: "var(--blue)" }}>{enr.credits !== null ? `${enr.credits_remaining}/${enr.credits} credits` : "Unlimited"} · exp {fmtDate(enr.expiry_date)}</span> : "-"}</td>
-                    <td>{parent ? parent.name : <span style={{ color: "var(--red)" }}>Unassigned</span>}</td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: "flex", gap: 6 }}>
                         <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} title="Attendance report" onClick={() => setReportPlayer(p)}><Percent size={13} /></button>
@@ -1550,11 +1823,11 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
                       </div>
                     </td>
                   </tr>
-                  {isOpen && <tr><td colSpan={8} style={{ background: "#F9F9FC" }}><PlayerDetail player={p} enrollments={enrollments.filter((e) => e.player_id === p.id)} packages={packages} onPayTerm={onPayTerm} onExtend={onExtend} onRefund={onRefund} profileName={profileName} /></td></tr>}
+                  {isOpen && <tr><td colSpan={7} style={{ background: "#F9F9FC" }}><PlayerDetail player={p} contacts={[parentById(p.parent_id), parentById(p.parent2_id)].filter(Boolean)} enrollments={enrollments.filter((e) => e.player_id === p.id)} packages={packages} onPayTerm={onPayTerm} onExtend={onExtend} onRefund={onRefund} profileName={profileName} /></td></tr>}
                 </React.Fragment>
               );
             })}
-            {sorted.length === 0 && <tr><td colSpan={8} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No players found.</td></tr>}
+            {sorted.length === 0 && <tr><td colSpan={7} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No players found.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -1564,7 +1837,7 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
   );
 }
 
-function PlayerDetail({ player, enrollments, packages, onPayTerm, onExtend, onRefund, profileName }) {
+function PlayerDetail({ player, contacts = [], enrollments, packages, onPayTerm, onExtend, onRefund, profileName }) {
   const [extensions, setExtensions] = useState([]);
   const expiryKey = enrollments.map((e) => e.expiry_date + e.credits_remaining).join("|");
   useEffect(() => {
@@ -1589,6 +1862,16 @@ function PlayerDetail({ player, enrollments, packages, onPayTerm, onExtend, onRe
     <div style={{ padding: "12px 16px 18px", display: "flex", gap: 24, flexWrap: "wrap" }}>
       <div style={{ flex: "0 0 auto" }}>
         <Avatar player={player} size={80} />
+      </div>
+      <div style={{ flex: "0 1 230px", minWidth: 190 }}>
+        <div style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase" }}>Parent or guardian</div>
+        {contacts.length === 0 && <div style={{ fontSize: 13, color: "var(--red)" }}>No parent assigned.</div>}
+        {contacts.map((c) => (
+          <div key={c.id} style={{ fontSize: 13, padding: "5px 0", borderBottom: "1px solid var(--line)" }}>
+            <div style={{ fontWeight: 600 }}>{c.name} <span style={{ fontWeight: 400, color: "var(--muted)" }}>({c.relationship || "Parent"})</span></div>
+            <div style={{ color: "var(--muted)" }}>{c.phone || "No phone"}{c.email ? ` · ${c.email}` : ""}</div>
+          </div>
+        ))}
       </div>
       <div style={{ flex: 1, minWidth: 260 }}>
         <div style={{ fontSize: 12, fontWeight: 700, color: "var(--muted)", marginBottom: 8, textTransform: "uppercase" }}>Package history</div>
@@ -1660,8 +1943,9 @@ const ACT_GROUPS = [
   { id: "setup", label: "Packages, locations, merchandise", tables: ["packages", "locations", "merchandise"] },
   { id: "supply", label: "Orders and printer", tables: ["supply_orders", "supply_jobs", "supply_events", "supply_issues"] },
   { id: "refunds", label: "Refunds and returns", tables: ["refunds", "sale_returns"] },
+  { id: "users", label: "Users", tables: ["profiles"] },
 ];
-const ACT_TABLE_LABEL = { sales: "Sale", enrollments: "Enrollment", payment_log: "Package payment", enrollment_extensions: "Extension", match_payments: "Match day payment", attendance: "Attendance", stock_log: "Stock", players: "Player", parents: "Parent", packages: "Package", locations: "Location", merchandise: "Merchandise", supply_orders: "Order", supply_jobs: "Printer trip", supply_events: "Supply movement", supply_issues: "Issue", refunds: "Refund", sale_returns: "Return" };
+const ACT_TABLE_LABEL = { sales: "Sale", enrollments: "Enrollment", payment_log: "Package payment", enrollment_extensions: "Extension", match_payments: "Match day payment", attendance: "Attendance", stock_log: "Stock", players: "Player", parents: "Parent", packages: "Package", locations: "Location", merchandise: "Merchandise", supply_orders: "Order", supply_jobs: "Printer trip", supply_events: "Supply movement", supply_issues: "Issue", refunds: "Refund", sale_returns: "Return", profiles: "User" };
 const ACT_ACTION = { insert: { label: "Added", bg: "#E9EFF9", fg: "#154284" }, update: { label: "Edited", bg: "#FFF6DC", fg: "#8A6D1F" }, delete: { label: "Deleted", bg: "#FBEAE9", fg: "#CF122D" } };
 const ACT_FIELD = { name: "Name", nickname: "Nickname", birth_date: "Birth date", parent_id: "Parent", phone: "Phone", email: "Email", photo_url: "Photo", start_date: "Start date", expiry_date: "Expiry date", credits: "Credits", amount: "Amount", discount: "Discount", price: "Price", stock: "Stock", item: "Item", size: "Size", sort_order: "Order", sessions_per_day: "Sessions per day", package_name: "Package", note: "Note", date: "Date", total: "Total", subtotal: "Subtotal", lines: "Items", terms: "Payments", plan: "Plan", active: "Active", session_type: "Session type", no_credit: "No credit deduction", shared_credit: "Shares the day's credit", session_no: "Session" };
 const ACT_HIDDEN = ["id", "created_at", "created_by", "updated_at", "updated_by", "archived_by"];
@@ -1773,6 +2057,9 @@ function ActivityTab({ profiles, players, parents, locations, packages, merch = 
       const nm = `${d.item || "item"}${d.size ? " " + displaySize(d.size) : ""}`;
       text = A === "insert" ? `Added merchandise ${nm}` : A === "delete" ? `Deleted merchandise ${nm}` : `Edited merchandise ${nm}`;
       detail = ch;
+    } else if (t === "profiles") {
+      text = A === "insert" ? `Invited ${d.username || "a new user"}` : `Edited the user ${d.username || ""}`;
+      detail = d.email || "";
     } else if (t === "supply_orders") {
       text = A === "insert" ? `Placed order ${d.order_no}${d.supplier ? " with " + d.supplier : ""}` : A === "delete" ? `Deleted order ${d.order_no}` : (r.new_data?.closed_at && !r.old_data?.closed_at) ? `Closed order ${d.order_no}` : `Edited order ${d.order_no}`;
       detail = A === "insert" ? `${d.tracking_no ? "Tracking " + d.tracking_no : ""}${d.expected_date ? ", expected " + fmtDate(d.expected_date) : ""}` : "";
@@ -2103,10 +2390,12 @@ function AttendanceReportModal({ player, onClose }) {
 /* --------------------------------- Parents --------------------------------- */
 function ParentsTab({ parents, players, onAdd, onEdit, onDelete }) {
   const [search, setSearch] = useState("");
+  const [detail, setDetail] = useState(null);
+  const kidsOf = (pa) => players.filter((p) => p.parent_id === pa.id || p.parent2_id === pa.id);
   const filtered = parents.filter((pa) => pa.name.toLowerCase().includes(search.toLowerCase()) || (pa.phone || "").includes(search) || (pa.email || "").toLowerCase().includes(search.toLowerCase()));
   const exportCSV = () => {
-    const rows = [["Parent Name", "Phone", "Email", "Players"]];
-    filtered.forEach((pa) => { const kids = players.filter((p) => p.parent_id === pa.id).map((k) => k.name).join("; "); rows.push([pa.name, pa.phone || "", pa.email || "", kids]); });
+    const rows = [["Name", "Parent or Guardian", "Phone", "Email", "Players"]];
+    filtered.forEach((pa) => { const kids = kidsOf(pa).map((k) => k.name).join("; "); rows.push([pa.name, pa.relationship || "Parent", pa.phone || "", pa.email || "", kids]); });
     downloadCSV("parents.csv", rows);
   };
   return (
@@ -2124,26 +2413,29 @@ function ParentsTab({ parents, players, onAdd, onEdit, onDelete }) {
       </div>
       <div className="bam-card" style={{ overflow: "hidden" }}>
         <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
-          <thead><tr><th>Name</th><th>Contact</th><th>Players</th><th></th></tr></thead>
+          <thead><tr><th>Name</th><th>Parent or guardian</th><th>Phone</th><th>Email</th><th>Players</th><th></th></tr></thead>
           <tbody>
             {filtered.map((pa) => {
-              const kids = players.filter((p) => p.parent_id === pa.id);
+              const kids = kidsOf(pa);
               return (
-                <tr key={pa.id}>
+                <tr key={pa.id} style={{ cursor: "pointer" }} onClick={() => setDetail(pa)}>
                   <td style={{ fontWeight: 600 }}>{pa.name}</td>
-                  <td style={{ color: "var(--muted)" }}>{pa.phone || pa.email || ""}</td>
+                  <td>{pa.relationship || "Parent"}</td>
+                  <td>{pa.phone || <span style={{ color: "var(--red)" }}>Missing</span>}</td>
+                  <td style={{ color: "var(--muted)" }}>{pa.email || ""}</td>
                   <td>{kids.length === 0 ? <span style={{ color: "#9494AA" }}>None linked</span> : kids.map((k) => k.name).join(", ")}</td>
-                  <td><div style={{ display: "flex", gap: 6 }}>
+                  <td onClick={(e) => e.stopPropagation()}><div style={{ display: "flex", gap: 6 }}>
                     <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(pa)}><Pencil size={13} /></button>
                     <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => onDelete(pa.id)}><Trash2 size={13} /></button>
                   </div></td>
                 </tr>
               );
             })}
-            {filtered.length === 0 && <tr><td colSpan={4} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No parents found.</td></tr>}
+            {filtered.length === 0 && <tr><td colSpan={6} style={{ textAlign: "center", color: "#9494AA", padding: 24 }}>No parents found.</td></tr>}
           </tbody>
         </table>
       </div>
+      {detail && <ParentDetailModal parent={detail} kids={kidsOf(detail)} onClose={() => setDetail(null)} onEdit={() => { const d = detail; setDetail(null); onEdit(d); }} />}
     </div>
   );
 }
@@ -2454,7 +2746,8 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
     ...activePrograms.map((prog, i) => ({ key: `program:${prog.id}`, label: prog.name, group: "Special Programs", color: programColor(i).fg })),
   ];
 
-  const LEFT_W = 232;
+  const LEFT_W = 210;
+  const COL_W = 128;
   const [hScrolled, setHScrolled] = useState(false);
   const colGroups = [];
   columns.forEach((col) => {
@@ -2493,29 +2786,29 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
         <input className="bam-input" style={{ paddingLeft: 28 }} placeholder="Search player…" value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
       <div style={{ overflow: "auto", maxHeight: "68vh" }} className="bam-scroll" onScroll={(e) => { const v = e.currentTarget.scrollLeft > 4; if (v !== hScrolled) setHScrolled(v); }}>
-        <div style={{ minWidth: LEFT_W + 10 + 100 + 10 + 110 + 10 + columns.length * 160 + colGroups.filter((g) => g.cols.length > 1).length * 16 + 20, paddingTop: 8 }}>
+        <div style={{ minWidth: LEFT_W + 10 + 90 + 10 + 100 + 10 + columns.length * (COL_W + 10) + colGroups.filter((g) => g.cols.length > 1).length * 16 + 20, paddingTop: 8 }}>
           <div style={{ position: "sticky", top: 0, zIndex: 6, background: "#fff", paddingBottom: 8 }}>
             {/* Summary: sits above each location column */}
             <div style={{ display: "flex", alignItems: "stretch", gap: 10, marginBottom: 12 }}>
               <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 7, background: "#fff" }} />
+              <div style={{ width: 90, flexShrink: 0 }} />
               <div style={{ width: 100, flexShrink: 0 }} />
-              <div style={{ width: 110, flexShrink: 0 }} />
               {colGroups.map((g) => {
                 const first = g.cols[0];
-                const widthPx = g.cols.length * 150 + (g.cols.length - 1) * 10 + (g.cols.length > 1 ? 16 : 0);
+                const widthPx = g.cols.length * COL_W + (g.cols.length - 1) * 10 + (g.cols.length > 1 ? 16 : 0);
                 if (g.cols.length > 1) {
                   const recs = records.filter((r) => r.session_type === "training" && r.location_id === g.locId);
                   const distinct = new Set(recs.map((r) => r.player_id)).size;
                   const blk = (label, n, sub) => (
                     <div key={label} style={{ flex: 1, textAlign: "center" }}>
-                      <div style={{ fontSize: 11.5, color: "var(--muted)" }}>{label}</div>
-                      <div style={{ fontSize: 20, fontWeight: 500, color: first.color }}>{n}</div>
-                      {sub && <div style={{ fontSize: 10.5, color: "var(--muted)" }}>{sub}</div>}
+                      <div style={{ fontSize: 11, color: "var(--muted)", height: 15 }}>{label}</div>
+                      <div style={{ fontSize: 19, fontWeight: 500, color: first.color, height: 26, lineHeight: "26px" }}>{n}</div>
+                      <div style={{ fontSize: 10.5, color: "var(--muted)", height: 14 }}>{sub || "\u00a0"}</div>
                     </div>
                   );
                   return (
-                    <div key={g.key} style={{ width: widthPx, flexShrink: 0, boxSizing: "border-box", background: g.tint, borderTop: `3px solid ${first.color}`, borderRadius: 10, padding: "6px 8px 8px" }}>
-                      <div style={{ fontSize: 12.5, fontWeight: 500, color: first.color, textAlign: "center", marginBottom: 2 }}>{g.locName}</div>
+                    <div key={g.key} style={{ width: widthPx, flexShrink: 0, boxSizing: "border-box", background: g.tint, border: "1px solid var(--line)", borderTop: `3px solid ${first.color}`, borderRadius: 10, padding: "6px 8px 8px" }}>
+                      <div style={{ fontSize: 12, fontWeight: 500, color: first.color, textAlign: "center", height: 17, marginBottom: 2 }}>{g.locName}</div>
                       <div style={{ display: "flex", gap: 6 }}>
                         {g.cols.map((c, k) => blk(sessionName(k + 1), countFor(c.key)))}
                         {blk("Total", recs.length, distinct !== recs.length ? `${distinct} players` : "")}
@@ -2524,21 +2817,22 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                   );
                 }
                 return (
-                  <div key={g.key} style={{ width: 150, flexShrink: 0, boxSizing: "border-box", border: "1px solid var(--line)", borderTop: `3px solid ${first.color}`, borderRadius: 10, padding: "6px 8px 8px", textAlign: "center" }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 500, color: first.color }}>{first.locName || first.label}</div>
-                    <div style={{ fontSize: 20, fontWeight: 500, color: first.color }}>{countFor(first.key)}</div>
-                    <div style={{ fontSize: 10.5, color: "var(--muted)" }}>present</div>
+                  <div key={g.key} style={{ width: COL_W, flexShrink: 0, boxSizing: "border-box", border: "1px solid var(--line)", borderTop: `3px solid ${first.color}`, borderRadius: 10, padding: "6px 8px 8px", textAlign: "center" }}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: first.color, height: 17, marginBottom: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{first.locName || first.label}</div>
+                    <div style={{ fontSize: 11, color: "var(--muted)", height: 15 }}>Present</div>
+                    <div style={{ fontSize: 19, fontWeight: 500, color: first.color, height: 26, lineHeight: "26px" }}>{countFor(first.key)}</div>
+                    <div style={{ fontSize: 10.5, color: "var(--muted)", height: 14 }}>{"\u00a0"}</div>
                   </div>
                 );
               })}
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 0 2px", fontSize: 11.5, fontWeight: 500, color: "var(--muted)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "0 0 2px", fontSize: 11, fontWeight: 500, color: "var(--muted)" }}>
               <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 7, background: "#fff", display: "flex", alignItems: "center", alignSelf: "stretch", gap: 10, boxSizing: "border-box", cursor: "pointer", margin: "-8px 0 -8px", padding: "8px 0 8px 4px" }} onClick={() => clickSort("name")}>
                 <div style={{ width: 32, flexShrink: 0 }} />Player{sortArrow("name")}
               </div>
-              <div style={{ width: 100, flexShrink: 0 }}>Nickname</div>
-              <div style={{ width: 110, flexShrink: 0, cursor: "pointer" }} onClick={() => clickSort("birthDate")}>Birthday{sortArrow("birthDate")}</div>
-              {colGroups.map((g) => grp(g, g.cols.map((col) => <div key={col.key} style={{ width: 150, textAlign: "center", flexShrink: 0 }}>{col.label}</div>), true))}
+              <div style={{ width: 90, flexShrink: 0 }}>Nickname</div>
+              <div style={{ width: 100, flexShrink: 0, cursor: "pointer" }} onClick={() => clickSort("birthDate")}>Birthday{sortArrow("birthDate")}</div>
+              {colGroups.map((g) => grp(g, g.cols.map((col) => <div key={col.key} style={{ width: COL_W, textAlign: "center", flexShrink: 0 }}>{col.label}</div>), true))}
             </div>
           </div>
           {loadingDay ? <p style={{ color: "#9494AA" }}>Loading…</p> : (
@@ -2547,16 +2841,16 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                 const enr = nonCampActiveEnrollmentFor(enrollments, packages, p.id, date);
                 const matched = isMatch(p);
                 return (
-                  <div key={p.id} ref={(el) => { rowRefs.current[p.id] = el; }} style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 4px", borderBottom: "1px solid var(--line)", background: matched ? "#FFF6DC" : "#fff", borderRadius: matched ? 6 : 0, transition: "background .2s ease" }}>
-                    <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 5, background: matched ? "#FFF6DC" : "#fff", display: "flex", alignItems: "center", alignSelf: "stretch", gap: 10, boxSizing: "border-box", boxShadow: hScrolled ? "6px 0 6px -6px rgba(24,23,51,.25)" : "none", margin: "-10px 0 -10px -4px", padding: "10px 4px 10px 8px" }}>
+                  <div key={p.id} ref={(el) => { rowRefs.current[p.id] = el; }} style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 4px", borderBottom: "1px solid var(--line)", background: matched ? "#FFF6DC" : "#fff", borderRadius: matched ? 6 : 0, transition: "background .2s ease" }}>
+                    <div style={{ width: LEFT_W, flexShrink: 0, position: "sticky", left: 0, zIndex: 5, background: matched ? "#FFF6DC" : "#fff", display: "flex", alignItems: "center", alignSelf: "stretch", gap: 10, boxSizing: "border-box", boxShadow: hScrolled ? "6px 0 6px -6px rgba(24,23,51,.25)" : "none", margin: "-6px 0 -6px -4px", padding: "6px 4px 6px 8px" }}>
                       <div style={{ width: 32, flexShrink: 0 }}><Avatar player={p} size={32} /></div>
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontWeight: 500, fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</div>
-                        <div style={{ fontSize: 12, color: enr ? "var(--muted)" : "var(--red)" }}>{enr ? `${enr.package_name} · ${enr.credits !== null ? enr.credits_remaining + " credits left" : "unlimited"}` : "No active package"}</div>
+                        <div style={{ fontWeight: 500, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</div>
+                        <div style={{ fontSize: 11, color: enr ? "var(--muted)" : "var(--red)" }}>{enr ? `${enr.package_name} · ${enr.credits !== null ? enr.credits_remaining + " credits left" : "unlimited"}` : "No active package"}</div>
                       </div>
                     </div>
-                    <div style={{ width: 100, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{p.nickname || ""}</div>
-                    <div style={{ width: 110, flexShrink: 0, fontSize: 13, color: "var(--muted)" }}>{fmtDate(p.birth_date)}</div>
+                    <div style={{ width: 90, flexShrink: 0, fontSize: 12, color: "var(--muted)" }}>{p.nickname || ""}</div>
+                    <div style={{ width: 100, flexShrink: 0, fontSize: 12, color: "var(--muted)" }}>{fmtDate(p.birth_date)}</div>
                     {colGroups.map((g) => grp(g, g.cols.map((col) => {
                       const isCampCol = col.key.startsWith("camp:");
                       const isProgramCol = col.key.startsWith("program:");
@@ -2568,8 +2862,8 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                       const isPresent = !!rec;
                       const busy = busyKey === `${p.id}:${col.key}`;
                       return (
-                        <div key={col.key} style={{ width: 150, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, flexShrink: 0 }}>
-                          <button className="bam-btn" disabled={busy || notEnrolled} title={notEnrolled ? "Not enrolled" : ""} style={{ width: "100%", justifyContent: "center", background: isPresent ? col.color : "#fff", color: isPresent ? "#fff" : col.color, border: `1px solid ${col.color}`, fontSize: 12, padding: "6px 8px" }} onClick={() => handleToggle(p.id, col.key, rec)}>
+                        <div key={col.key} style={{ width: COL_W, display: "flex", flexDirection: "column", alignItems: "center", gap: 3, flexShrink: 0 }}>
+                          <button className="bam-btn" disabled={busy || notEnrolled} title={notEnrolled ? "Not enrolled" : ""} style={{ width: "100%", justifyContent: "center", background: isPresent ? col.color : "#fff", color: isPresent ? "#fff" : col.color, border: `1px solid ${col.color}`, fontSize: 11.5, padding: "4px 6px" }} onClick={() => handleToggle(p.id, col.key, rec)}>
                             {isPresent ? <><CheckCircle2 size={13} /> Present</> : notEnrolled ? "Not enrolled" : <><Circle size={13} /> Mark present</>}
                           </button>
                           {!isPresent && !isUnlimitedGroupCol && (
@@ -2823,13 +3117,13 @@ function MerchTab({ merch, onAdd, onEdit, onDelete, onPhoto, onRemovePhoto, onMo
       </div>
       {Object.keys(grouped).map((itemName, idx, arr) => (
         <div key={itemName} className="bam-card" style={{ marginBottom: 14, overflow: "hidden" }}>
-          <div style={{ padding: "10px 14px", borderBottom: "1px solid var(--line)", background: "#F9FAFD", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          <div style={{ padding: "6px 14px", borderBottom: "1px solid var(--line)", background: "#F9FAFD", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <button title="Move item up" className="bam-btn bam-btn-ghost" style={{ padding: 3 }} disabled={idx === 0} onClick={() => onMove(itemName, -1)}><ChevronDown size={14} style={{ transform: "rotate(180deg)" }} /></button>
               <button title="Move item down" className="bam-btn bam-btn-ghost" style={{ padding: 3 }} disabled={idx === arr.length - 1} onClick={() => onMove(itemName, 1)}><ChevronDown size={14} /></button>
             </div>
-            <Thumb url={itemPhotoFor(merch, itemName)} size={56} />
-            <div style={{ fontWeight: 500, fontSize: 14.5, flex: 1, minWidth: 140 }}>{itemName}</div>
+            <Thumb url={itemPhotoFor(merch, itemName)} size={44} />
+            <div style={{ fontWeight: 500, fontSize: 13.5, flex: 1, minWidth: 140 }}>{itemName}</div>
             <button title="Rename item" className="bam-btn bam-btn-ghost" style={{ padding: 7 }} onClick={() => onRename(itemName)}><Pencil size={13} /></button>
             <label className="bam-btn bam-btn-ghost" style={{ cursor: "pointer" }}>
               <Camera size={14} /> {itemPhotoFor(merch, itemName) ? "Change photo" : "Add photo"}
@@ -2837,18 +3131,19 @@ function MerchTab({ merch, onAdd, onEdit, onDelete, onPhoto, onRemovePhoto, onMo
             </label>
             {itemPhotoFor(merch, itemName) && <button title="Remove photo" className="bam-btn bam-btn-danger" style={{ padding: 7 }} onClick={() => onRemovePhoto(itemName)}><Trash2 size={13} /></button>}
           </div>
-          <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+          <table className="bam-table compact" style={{ width: "100%", borderCollapse: "collapse" }}>
+            <colgroup><col style={{ width: "30%" }} /><col style={{ width: "25%" }} /><col style={{ width: "20%" }} /><col style={{ width: "25%" }} /></colgroup>
             <thead><tr><th>Size</th><th>Price</th><th>Stock</th><th></th></tr></thead>
             <tbody>
               {grouped[itemName].map((m) => (
                 <tr key={m.id}>
                   <td>{displaySize(m.size)}</td>
                   <td>{fmtMoney(m.price)}</td>
-                  <td className={m.stock <= 3 ? "bam-lowstock" : ""}>{m.stock}</td>
+                  <td className={m.stock <= (m.critical_level != null ? m.critical_level : 3) ? "bam-lowstock" : ""}>{m.stock}</td>
                   <td>
-                    <div style={{ display: "flex", gap: 6 }}>
-                      <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 6 }} onClick={() => onEdit(m)}><Pencil size={13} /></button>
-                      <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 6 }} onClick={() => { if (confirm(`Remove ${itemName} (${displaySize(m.size)})?`)) onDelete(m.id); }}><Trash2 size={13} /></button>
+                    <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                      <button title="Edit" className="bam-btn bam-btn-ghost" style={{ padding: 4 }} onClick={() => onEdit(m)}><Pencil size={13} /></button>
+                      <button title="Delete" className="bam-btn bam-btn-danger" style={{ padding: 4 }} onClick={() => { if (confirm(`Remove ${itemName} (${displaySize(m.size)})?`)) onDelete(m.id); }}><Trash2 size={13} /></button>
                     </div>
                   </td>
                 </tr>
@@ -2945,8 +3240,8 @@ const NumBox = ({ value, onChange, max, width = 70 }) => (
   <input type="number" min="0" max={max} className="bam-input" style={{ width, padding: "5px 8px", textAlign: "right" }} value={value} onChange={(e) => onChange(e.target.value)} />
 );
 
-function InventoryHub({ merch, allPlayers, onAddStock, onRemoveStock, onChanged, profileName }) {
-  const [view, setView] = useState("stock");
+function InventoryHub({ merch, allPlayers, onAddStock, onRemoveStock, onChanged, profileName, initialView = "stock" }) {
+  const [view, setView] = useState(initialView);
   const [pools, setPools] = useState({});
   const [issues, setIssues] = useState([]);
   const [ready, setReady] = useState(true);
@@ -2972,7 +3267,7 @@ function InventoryHub({ merch, allPlayers, onAddStock, onRemoveStock, onChanged,
     <div>
       <div style={{ marginBottom: 14 }}>
         <h2 className="bam-display" style={{ fontSize: 21, marginBottom: 4 }}>Inventory</h2>
-        <p style={{ color: "var(--muted)", marginTop: 0 }}>Where every item is, from the supplier to your shelf.</p>
+        <p style={{ color: "var(--muted)", marginTop: 0 }}>Track every item from order to shelf.</p>
       </div>
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap" }}>
         {tabs.map(([id, label]) => (
@@ -3744,7 +4039,7 @@ function InventoryTab({ merch, onAddStock, onRemoveStock, pools = {}, embedded }
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 10, marginBottom: 4 }}>
         <div>
           {!embedded && <h2 className="bam-display" style={{ fontSize: 21, marginBottom: 4 }}>Inventory</h2>}
-          <p style={{ color: "var(--muted)", marginTop: 0 }}>Items on hand and ready to sell. Use Add Stock for items you already have or for corrections. New orders go through the Orders tab.</p>
+          <p style={{ color: "var(--muted)", marginTop: 0, fontSize: 12.5 }}>Items on hand and ready to sell. Use the Add stock icon for items you already have or for corrections. New orders go through the Orders tab.</p>
         </div>
         <button className="bam-btn bam-btn-ghost" onClick={exportCSV}><Download size={14} /> Export Data</button>
       </div>
@@ -3764,13 +4059,14 @@ function InventoryTab({ merch, onAddStock, onRemoveStock, pools = {}, embedded }
       </div>
       {Object.keys(grouped).map((itemName) => (
         <div key={itemName} className="bam-card" style={{ marginBottom: 14, overflow: "hidden" }}>
-          <div style={{ padding: "10px 14px", fontWeight: 500, fontSize: 14.5, borderBottom: "1px solid var(--line)", background: "#F9FAFD" }}>{itemName}</div>
+          <div style={{ padding: "7px 14px", fontWeight: 500, fontSize: 13.5, borderBottom: "1px solid var(--line)", background: "#F9FAFD" }}>{itemName}</div>
           <div style={{ display: "flex", alignItems: "stretch", flexWrap: "wrap" }}>
-            <div style={{ padding: 14, display: "flex", alignItems: "flex-start", justifyContent: "center", flex: "none" }}>
-              <Thumb url={itemPhotoFor(merch, itemName)} size={132} radius={10} />
+            <div style={{ padding: 10, display: "flex", alignItems: "flex-start", justifyContent: "center", flex: "none" }}>
+              <Thumb url={itemPhotoFor(merch, itemName)} size={96} radius={10} />
             </div>
             <div style={{ flex: 1, minWidth: 320, overflowX: "auto" }}>
-              <table className="bam-table" style={{ width: "100%", borderCollapse: "collapse" }}>
+              <table className="bam-table compact" style={{ width: "100%", borderCollapse: "collapse" }}>
+                <colgroup><col style={{ width: "17%" }} /><col style={{ width: "21%" }} /><col style={{ width: "13%" }} /><col style={{ width: "33%" }} /><col style={{ width: "16%" }} /></colgroup>
                 <thead><tr><th>Size</th><th>Remaining stock</th><th>On the way</th><th>Last restocked</th><th></th></tr></thead>
                 <tbody>
                   {grouped[itemName].map((m) => {
@@ -3779,12 +4075,12 @@ function InventoryTab({ merch, onAddStock, onRemoveStock, pools = {}, embedded }
                       <tr key={m.id}>
                         <td>{displaySize(m.size)}</td>
                         <td className={isLow(m) ? "bam-lowstock" : ""}>{m.stock}{isLow(m) && <span className="bam-badge" style={{ marginLeft: 6, background: "#FDEEF0", color: "var(--red)" }}>Low</span>}</td>
-                        <td style={{ color: "var(--muted)", fontSize: 13 }}>{(() => { const q = pools[m.id]; const n = q ? q.on_order + q.waiting + q.at_printer : 0; return n > 0 ? n : ""; })()}</td>
-                        <td style={{ color: "var(--muted)", fontSize: 13 }}>{lr ? `${fmtDateTime(lr.created_at)} (+${lr.qty})` : "Never"}</td>
+                        <td style={{ color: "var(--muted)", fontSize: 12 }}>{(() => { const q = pools[m.id]; const n = q ? q.on_order + q.waiting + q.at_printer : 0; return n > 0 ? n : ""; })()}</td>
+                        <td style={{ color: "var(--muted)", fontSize: 12 }}>{lr ? `${fmtDateTime(lr.created_at)} (+${lr.qty})` : "Never"}</td>
                         <td>
-                          <div style={{ display: "flex", gap: 6 }}>
-                            <button className="bam-btn bam-btn-secondary" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => onAddStock(m)}><PackagePlus size={13} /> Add Stock</button>
-                            <button className="bam-btn bam-btn-danger" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => onRemoveStock(m)}><Minus size={13} /> Remove Stock</button>
+                          <div style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+                            <button title="Add stock" aria-label="Add stock" className="bam-btn bam-btn-secondary" style={{ padding: 4 }} onClick={() => onAddStock(m)}><PackagePlus size={15} /></button>
+                            <button title="Remove stock" aria-label="Remove stock" className="bam-btn bam-btn-danger" style={{ padding: 4 }} onClick={() => onRemoveStock(m)}><PackageMinus size={15} /></button>
                           </div>
                         </td>
                       </tr>
@@ -3830,25 +4126,30 @@ function RemoveStockModal({ sku, onClose, onSave }) {
   );
 }
 
-function AddStockModal({ sku, onClose, onSave }) {
+function AddStockModal({ sku, onClose, onSave, onGoOrders }) {
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
   const submit = () => { const n = Number(qty); if (!n || n <= 0) { alert("Enter a quantity greater than 0."); return; } onSave(n, note.trim()); };
   return (
     <Modal title={`Add Stock: ${sku.item} (${displaySize(sku.size)})`} onClose={onClose}>
-      <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 14 }}>Current stock: <strong>{sku.stock}</strong></div>
+      <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>Current stock: <strong>{sku.stock}</strong></div>
+      <div style={{ background: "#FFF6DC", color: "#5E4A12", borderRadius: 8, padding: "10px 12px", fontSize: 13, marginBottom: 14 }}>
+        <b>Did these come from the printer or a supplier?</b> Items that came back from the printer should go through Orders, then Receive from printer, so the order and printer counts stay correct. Use Add Stock only for items you already have, or for a count correction.
+        {onGoOrders && <div style={{ marginTop: 8 }}><button type="button" className="bam-btn bam-btn-ghost" style={{ padding: "4px 10px", fontSize: 12, background: "#fff" }} onClick={onGoOrders}>Go to Orders</button></div>}
+      </div>
       <label className="bam-label">Quantity to add</label>
       <input type="number" min="1" className="bam-input" style={{ marginBottom: 12 }} value={qty} onChange={(e) => setQty(e.target.value)} />
       <label className="bam-label">Note (optional)</label>
       <input className="bam-input" style={{ marginBottom: 16 }} placeholder="e.g. Restock from supplier" value={note} onChange={(e) => setNote(e.target.value)} />
       <div style={{ fontSize: 12, color: "#9494AA", marginBottom: 12 }}>Logged with today's date, time, and your username automatically.</div>
-      <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} onClick={submit}>Add Stock</button>
+      <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} onClick={submit}>Add stock anyway</button>
     </Modal>
   );
 }
 
 /* -------------------------------- Daily Sales (date-range scoped) -------------------------------- */
-function SalesTab({ players, allPlayers, merch, user, onSaleRecorded }) {
+function SalesTab({ players, allPlayers, merch, user, onSaleRecorded, onEnroll }) {
+  const [mode, setMode] = useState("merch");
   const [date, setDate] = useState(todayStr());
   const [playerId, setPlayerId] = useState("");
   const [lines, setLines] = useState([]);
@@ -3950,16 +4251,25 @@ function SalesTab({ players, allPlayers, merch, user, onSaleRecorded }) {
     <div>
       <h2 className="bam-display" style={{ fontSize: 21, marginBottom: 16 }}>Daily Sales</h2>
       <div className="bam-card" style={{ padding: 18, marginBottom: 20 }}>
+        <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+          {[["enroll", "Enrollment"], ["merch", "Merchandise"]].map(([id, label]) => (
+            <button key={id} className="bam-btn" style={{ background: mode === id ? "var(--blue)" : "#fff", color: mode === id ? "#fff" : "var(--blue)", border: "1px solid var(--blue)" }} onClick={() => setMode(id)}>{label}</button>
+          ))}
+        </div>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
-          <div style={{ flex: "1 1 160px" }}><label className="bam-label">Date</label><input type="date" className="bam-input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          {mode === "merch" && <div style={{ flex: "1 1 160px" }}><label className="bam-label">Date</label><DatePick value={date} onChange={setDate} /></div>}
           <div style={{ flex: "2 1 220px" }}>
             <label className="bam-label">Player</label>
-            <select className="bam-input" value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
-              <option value="">Select player…</option>
-              {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            <PlayerSelect players={players} value={playerId} onChange={setPlayerId} />
           </div>
         </div>
+        {mode === "enroll" && (
+          <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 14, background: "#F9F9FC" }}>
+            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 10 }}>Enroll the player in a package, camp or season package. This is the same as Enroll on the Players page: you choose the package, the start date and any discount, and the first payment is recorded.</div>
+            <button className="bam-btn bam-btn-primary" onClick={() => { if (!playerId) { alert("Select the player to enroll."); return; } onEnroll(playerId); }}><CreditCard size={14} /> Choose package and enroll</button>
+          </div>
+        )}
+        <div style={{ display: mode === "merch" ? "block" : "none" }}>
         <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 12, marginBottom: 14, background: "#F9F9FC" }}>
           <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
             <button className="bam-btn" style={{ background: pickerKind === "single" ? "var(--navy)" : "#fff", color: pickerKind === "single" ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }} onClick={() => setPickerKind("single")}>Single item</button>
@@ -4006,6 +4316,7 @@ function SalesTab({ players, allPlayers, merch, user, onSaleRecorded }) {
             <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, fontSize: 16, borderTop: "1px solid var(--line)", paddingTop: 8, marginBottom: 12 }}><span>Total</span><span>{fmtMoney(total)}</span></div>
             <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} onClick={completeSale}>Complete Sale</button>
           </div>
+        </div>
         </div>
       </div>
       <h3 style={{ fontSize: 15, marginBottom: 10 }}>Sales on {fmtDate(date)}</h3>
@@ -4108,13 +4419,10 @@ function MatchDaysTab({ players, allPlayers, user }) {
       <p style={{ fontSize: 12, color: "#9494AA", marginTop: -10, marginBottom: 16 }}>For one-off tournament/match fees, not tied to attendance marking.</p>
       <div className="bam-card" style={{ padding: 18, marginBottom: 20 }}>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
-          <div style={{ flex: "1 1 160px" }}><label className="bam-label">Date</label><input type="date" className="bam-input" value={date} onChange={(e) => setDate(e.target.value)} /></div>
+          <div style={{ flex: "1 1 160px" }}><label className="bam-label">Date</label><DatePick value={date} onChange={setDate} /></div>
           <div style={{ flex: "2 1 220px" }}>
             <label className="bam-label">Player</label>
-            <select className="bam-input" value={playerId} onChange={(e) => setPlayerId(e.target.value)}>
-              <option value="">Select player…</option>
-              {players.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
+            <PlayerSelect players={players} value={playerId} onChange={setPlayerId} />
           </div>
         </div>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
@@ -4287,8 +4595,13 @@ function PlayerModal({ player, parents, onClose, onSave, onNewParent, onUploadPh
   const [nickname, setNickname] = useState(player.nickname || "");
   const [birthDate, setBirthDate] = useState(player.birth_date || "");
   const [parentId, setParentId] = useState(player.parent_id || "");
+  const [parent2Id, setParent2Id] = useState(player.parent2_id || "");
   const [uploading, setUploading] = useState(false);
-  const submit = () => { if (!name || !birthDate || !parentId) { alert("Name, birth date, and parent are all required."); return; } onSave({ id: player.id, name, nickname: nickname.trim(), birthDate, parentId }); };
+  const submit = () => {
+    if (!name || !birthDate || !parentId) { alert("Name, birth date, and parent are all required."); return; }
+    if (parent2Id && parent2Id === parentId) { alert("The second parent or guardian must be a different person."); return; }
+    onSave({ id: player.id, name, nickname: nickname.trim(), birthDate, parentId, parent2Id });
+  };
   const handlePhoto = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -4319,14 +4632,19 @@ function PlayerModal({ player, parents, onClose, onSave, onNewParent, onUploadPh
       </div>
       <label className="bam-label">Birth Date</label>
       <input type="date" className="bam-input" style={{ marginBottom: 12 }} value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
-      <label className="bam-label">Parent</label>
-      <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
+      <label className="bam-label">Parent or guardian</label>
+      <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
         <select className="bam-input" value={parentId} onChange={(e) => setParentId(e.target.value)}>
-          <option value="">Select parent…</option>
-          {parents.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          <option value="">Select parent or guardian…</option>
+          {parents.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.relationship || "Parent"})</option>)}
         </select>
         <button className="bam-btn bam-btn-ghost" onClick={onNewParent}><Plus size={14} /> New</button>
       </div>
+      <label className="bam-label">Second parent or guardian (optional)</label>
+      <select className="bam-input" style={{ marginBottom: 16 }} value={parent2Id} onChange={(e) => setParent2Id(e.target.value)}>
+        <option value="">None</option>
+        {parents.filter((p) => p.id !== parentId).map((p) => <option key={p.id} value={p.id}>{p.name} ({p.relationship || "Parent"})</option>)}
+      </select>
       <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} onClick={submit}>Save Player</button>
     </Modal>
   );
@@ -4336,16 +4654,26 @@ function ParentModal({ parent, onClose, onSave }) {
   const [name, setName] = useState(parent.name || "");
   const [phone, setPhone] = useState(parent.phone || "");
   const [email, setEmail] = useState(parent.email || "");
-  const submit = () => { if (!name) { alert("Parent's name is required."); return; } onSave({ id: parent.id, name, phone, email }); };
+  const [relationship, setRelationship] = useState(parent.relationship || "Mother");
+  const submit = () => {
+    if (!name.trim()) { alert("The name is required."); return; }
+    if (!phone.trim()) { alert("A phone number is required."); return; }
+    onSave({ id: parent.id, name: name.trim(), relationship, phone: phone.trim(), email: email.trim() });
+  };
   return (
-    <Modal title={parent.id ? "Edit Parent" : "Add Parent"} onClose={onClose}>
-      <label className="bam-label">Parent's Name</label>
+    <Modal title={parent.id ? "Edit Parent or Guardian" : "Add Parent or Guardian"} onClose={onClose}>
+      <label className="bam-label">Name</label>
       <input className="bam-input" style={{ marginBottom: 12 }} value={name} onChange={(e) => setName(e.target.value)} />
-      <label className="bam-label">Phone (optional)</label>
+      <label className="bam-label">Parent or guardian</label>
+      <select className="bam-input" style={{ marginBottom: 12 }} value={relationship} onChange={(e) => setRelationship(e.target.value)}>
+        {RELATIONSHIPS.map((r) => <option key={r} value={r}>{r}</option>)}
+        {!RELATIONSHIPS.includes(relationship) && <option value={relationship}>{relationship}</option>}
+      </select>
+      <label className="bam-label">Phone</label>
       <input className="bam-input" style={{ marginBottom: 12 }} value={phone} onChange={(e) => setPhone(e.target.value)} />
       <label className="bam-label">Email (optional)</label>
       <input className="bam-input" style={{ marginBottom: 16 }} value={email} onChange={(e) => setEmail(e.target.value)} />
-      <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} onClick={submit}>Save Parent</button>
+      <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} onClick={submit}>Save</button>
     </Modal>
   );
 }

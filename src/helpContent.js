@@ -132,7 +132,7 @@ export const HELP_SECTIONS = [
    {
     "t": "step",
     "n": "1.",
-    "x": "Click Add Player to register a new player (name, nickname, birthday, parent)."
+    "x": "Click Add Player to register a new player (name, nickname, birthday, parent or guardian). You can also add a second parent or guardian. Click a player's row to see their parents, phone numbers and package history."
    },
    {
     "t": "step",
@@ -304,7 +304,7 @@ export const HELP_SECTIONS = [
    {
     "t": "step",
     "n": "1.",
-    "x": "Click Add Parent to register a new parent (name, phone, email)."
+    "x": "Click Add Parent to register a parent or guardian. Name and phone are required, email is optional. Choose whether the person is a Mother, Father, Guardian or Other."
    },
    {
     "t": "step",
@@ -314,7 +314,7 @@ export const HELP_SECTIONS = [
    {
     "t": "step",
     "n": "3.",
-    "x": "Edit or remove a parent using the icons on the right (a parent with players still linked can't be deleted until they're reassigned)."
+    "x": "Click a parent's row to see the children linked to them, with their birth dates. Edit or remove a parent using the icons on the right (a parent with players still linked can't be deleted until they're reassigned)."
    }
   ]
  },
@@ -724,7 +724,7 @@ export const HELP_SECTIONS = [
   "blocks": [
    {
     "t": "p",
-    "x": "Daily Sales is the point-of-sale screen for merchandise, every sale is linked to a player, and stock is deducted automatically as items are added to the sale."
+    "x": "At the top of Daily Sales, choose Enrollment or Merchandise. Enrollment lets you enroll a player in a package from this screen, the same as on the Players page. Merchandise records a sale. The player list has a search box: type part of a name to find a player quickly. Daily Sales is the point-of-sale screen for merchandise, every sale is linked to a player, and stock is deducted automatically as items are added to the sale."
    },
    {
     "t": "sub",
@@ -809,11 +809,48 @@ export const HELP_SECTIONS = [
   ]
  },
  {
+  "title": "Users and invitations",
+  "blocks": [
+   {
+    "t": "p",
+    "x": "Only people you invite can sign in. There is no sign up on the login page. Administrators manage this on the Users page, which only they can see."
+   },
+   {
+    "t": "sub",
+    "x": "Steps"
+   },
+   {
+    "t": "step",
+    "n": "1.",
+    "x": "Click Users in the left menu, then Invite user."
+   },
+   {
+    "t": "step",
+    "n": "2.",
+    "x": "Type the person's name and email, then click Send invitation."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "They get an email. When they click the link they choose their own password and are signed in. New users have Staff access."
+   },
+   {
+    "t": "step",
+    "n": "4.",
+    "x": "If someone forgets their password, they click Forgot password on the login page."
+   },
+   {
+    "t": "p",
+    "x": "The bell labeled Notifications at the bottom of the left menu shows administrators what others have done: locations and packages added, edited or deleted, refunds, voided sales, archived or restored players, and new invitations. Click Mark all as read when you have seen them."
+   }
+  ]
+ },
+ {
   "title": "Activity Log",
   "blocks": [
    {
     "t": "p",
-    "x": "The Activity Log is the record of everything that was added, edited, or deleted in the app: who did it, when, and what it was. It fills in by itself. Nobody can change or remove an entry, not even the person who made the change."
+    "x": "The Activity Log is for administrators only. It is the record of everything that was added, edited, or deleted in the app: who did it, when, and what it was. It fills in by itself. Nobody can change or remove an entry, not even the person who made the change."
    },
    {
     "t": "sub",

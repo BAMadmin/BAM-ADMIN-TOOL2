@@ -3,6 +3,23 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "5.1.0",
+    date: "19 Dec 2026",
+    title: "Administrator access, invitations, tidier screens",
+    changes: [
+      "New Administrator access level. Only administrators see the Activity Log and the new Users page. The Activity Log is also locked in the database.",
+      "Invitation only: administrators invite new users by email from the Users page. The Sign Up tab is gone. Forgot password still works.",
+      "Notification bell for administrators: added, edited or deleted locations and packages, refunds, voided sales, archived or restored players, and new invitations.",
+      "Daily Sales: new Enrollment option next to Merchandise, a modern date picker, and a player picker you can search by typing.",
+      "Match Days now also has the searchable player picker and the new date picker.",
+      "Parents: each parent is marked Mother, Father, Guardian or Other. Phone is required, email is optional. Click a parent to see their children and birth dates.",
+      "Players: the parent column is removed. Click a player to see the parent or guardian and phone number. A player can have a second parent or guardian.",
+      "Inventory: Add stock and Remove stock are now icons with hover labels. Adding stock shows a reminder to use Orders for items that came from the printer. New subtitle.",
+      "Tighter Inventory, Merchandise and low stock rows with aligned columns, and smaller fonts in the attendance day view. Arca and the other location counts now line up.",
+      "Dashboard: Add player button removed, more room on the right of the weekly attendance total. The space at the top of every page is now the same.",
+    ],
+  },
+  {
     version: "5.0.0",
     date: "18 Dec 2026",
     title: "Orders, printer tracking, issues, returns and refunds",
