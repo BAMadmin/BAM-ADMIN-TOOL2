@@ -3,6 +3,20 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "6.0.0",
+    date: "19 Dec 2026",
+    title: "Schedule",
+    changes: [
+      "New Schedule page for trainings, camps, match days, friendlies and other activities.",
+      "Switch between Day, Week, Month and Year views. In the Year view, click a month or a day to zoom in.",
+      "Add an event with a name, type, place, date and time. A camp can run for several days. Add more than one session in a day, such as Arca 1st and 2nd session.",
+      "Repeat every week: choose the days (for example Monday and Wednesday) and an until date, and all the events are created at once. Edit or delete just one event or the whole series.",
+      "The Dashboard has a Schedule section with the same four views, so you can see what is planned for the day, week, month or year.",
+      "Schedule changes are recorded in the Activity Log. The Schedule is separate from Attendance.",
+      "Needs migration_schedule.sql to be run once in Supabase.",
+    ],
+  },
+  {
     version: "5.1.0",
     date: "19 Dec 2026",
     title: "Administrator access, invitations, tidier screens",

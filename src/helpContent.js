@@ -319,6 +319,52 @@ export const HELP_SECTIONS = [
   ]
  },
  {
+  "title": "Schedule",
+  "blocks": [
+   {
+    "t": "p",
+    "x": "The Schedule is where you plan what is happening at the club: trainings, camps, match days, friendlies and anything else. It is separate from Attendance, which is where you mark who came. The Dashboard shows the same schedule in a smaller form."
+   },
+   {
+    "t": "sub",
+    "x": "Steps"
+   },
+   {
+    "t": "step",
+    "n": "1.",
+    "x": "Click Schedule in the left menu. Use Day, Week, Month or Year at the top, and the arrows or Today to move around. In Year view, click a month or a day to open it."
+   },
+   {
+    "t": "step",
+    "n": "2.",
+    "x": "Click Add event. Type the event name, choose the type, and add the place if you like."
+   },
+   {
+    "t": "step",
+    "n": "3.",
+    "x": "Pick the date and the time. For a camp that lasts several days, tick Several days and pick the last day. If a place has two sessions in a day, click Add another session and enter each time."
+   },
+   {
+    "t": "step",
+    "n": "4.",
+    "x": "To repeat a training, tick Repeat every week, choose the days, and pick the Repeat until date. All the events are created at once."
+   },
+   {
+    "t": "step",
+    "n": "5.",
+    "x": "Click an event to change or delete it. If it is part of a repeating series, you can apply the change to only that event or to the whole series."
+   },
+   {
+    "t": "q",
+    "x": "Does the Schedule mark attendance?"
+   },
+   {
+    "t": "a",
+    "x": "No. The Schedule is the plan. Attendance is still where you mark who was present."
+   }
+  ]
+ },
+ {
   "title": "Attendance Calendar",
   "blocks": [
    {

@@ -3,7 +3,7 @@ import {
   LayoutDashboard, Users, UserCircle2, CalendarDays, PackageSearch,
   Plus, X, Search, Pencil, Trash2, ChevronLeft, ChevronRight,
   CheckCircle2, Circle, AlertTriangle, CreditCard, Clock, ShieldCheck,
-  ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle, History, ChevronDown, Archive, ArchiveRestore, Bell, UserPlus, PackageMinus
+  ShoppingBag, Boxes, Camera, Receipt, Minus, Download, PackagePlus, LogOut, Wallet, Percent, Goal, MapPin, Trophy, HelpCircle, History, ChevronDown, Archive, ArchiveRestore, Bell, UserPlus, PackageMinus, CalendarClock
 } from "lucide-react";
 import { supabase } from "./supabaseClient";
 import { VERSION_NOTES } from "./versionNotes";
@@ -417,6 +417,385 @@ function ParentDetailModal({ parent, kids, onClose, onEdit }) {
     </Modal>
   );
 }
+
+/* ============================ Schedule ============================ */
+const KINDS = {
+  training: { label: "Training", color: "#154284", bg: "#E9EFF9" },
+  camp: { label: "Camp", color: "#8A6D1F", bg: "#FFF6DC" },
+  match_day: { label: "Match day", color: "#CF122D", bg: "#FBEAE9" },
+  friendly: { label: "Friendly match", color: "#181733", bg: "#E8E8F0" },
+  other: { label: "Other", color: "#666982", bg: "#F0F1F6" },
+};
+const fmtTime = (t) => { if (!t) return ""; const [h, m] = t.split(":"); const hh = Number(h); return `${((hh + 11) % 12) + 1}:${m} ${hh >= 12 ? "PM" : "AM"}`; };
+const eventTime = (e) => (e.start_time ? fmtTime(e.start_time) + (e.end_time ? " to " + fmtTime(e.end_time) : "") : "All day");
+const dowOf = (d) => (new Date(d + "T00:00:00").getDay() + 6) % 7; // Monday = 0
+const weekStartOf = (d) => addDays(d, -dowOf(d));
+const monthStartOf = (d) => d.slice(0, 8) + "01";
+const daysInMonth = (d) => new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)), 0).getDate();
+const eventsOn = (events, d) => events.filter((e) => e.start_date <= d && e.end_date >= d).sort((a, b) => (a.start_time || "") < (b.start_time || "") ? -1 : (a.start_time || "") > (b.start_time || "") ? 1 : a.title.localeCompare(b.title));
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const longDay = (d) => new Date(d + "T00:00:00").toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric", year: "numeric" });
+
+function rangeFor(view, anchor) {
+  if (view === "day") return [anchor, anchor];
+  if (view === "week") { const s = weekStartOf(anchor); return [s, addDays(s, 6)]; }
+  if (view === "month") { const s = weekStartOf(monthStartOf(anchor)); return [s, addDays(s, 41)]; }
+  const y = anchor.slice(0, 4); return [y + "-01-01", y + "-12-31"];
+}
+function titleFor(view, anchor) {
+  if (view === "day") return longDay(anchor);
+  if (view === "week") { const s = weekStartOf(anchor); return `${fmtDate(s).replace(/, \d{4}$/, "")} to ${fmtDate(addDays(s, 6))}`; }
+  if (view === "month") return new Date(anchor + "T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  return anchor.slice(0, 4);
+}
+
+function EventChip({ e, onClick, showTime = true, compact }) {
+  const k = KINDS[e.kind] || KINDS.other;
+  return (
+    <button type="button" onClick={onClick} title={`${e.title}, ${eventTime(e)}${e.place ? ", " + e.place : ""}`}
+      style={{ display: "block", width: "100%", textAlign: "left", border: 0, borderLeft: `3px solid ${k.color}`, background: k.bg, color: "var(--ink)", borderRadius: 6, padding: compact ? "2px 6px" : "4px 7px", marginBottom: 3, fontFamily: "inherit", fontSize: compact ? 11 : 12, lineHeight: 1.3, cursor: "pointer", overflow: "hidden" }}>
+      {showTime && e.start_time && <span style={{ color: k.color, fontWeight: 600 }}>{fmtTime(e.start_time)} </span>}
+      <span style={{ fontWeight: 500 }}>{e.title}</span>
+      {e.place && !compact && <span style={{ color: "var(--muted)" }}> · {e.place}</span>}
+    </button>
+  );
+}
+
+function ScheduleView({ canEdit, compact, onOpenFull, locations = [], user, startView = "week" }) {
+  const [view, setView] = useState(startView);
+  const [anchor, setAnchor] = useState(todayStr());
+  const [events, setEvents] = useState([]);
+  const [err, setErr] = useState(null);
+  const [modal, setModal] = useState(null);
+  const [from, to] = rangeFor(view, anchor);
+  const load = async () => {
+    const { data, error } = await supabase.from("schedule_events").select("*").lte("start_date", to).gte("end_date", from).order("start_date").limit(3000);
+    if (error) { setErr(error.message); return; }
+    setErr(null); setEvents(data || []);
+  };
+  useEffect(() => { load(); }, [view, anchor]);
+  const step = (n) => setAnchor((a) => view === "day" ? addDays(a, n) : view === "week" ? addDays(a, 7 * n) : view === "month" ? addMonths(monthStartOf(a), n) : `${Number(a.slice(0, 4)) + n}-01-01`);
+  const today = todayStr();
+  const open = (e) => { if (compact) onOpenFull && onOpenFull(); else if (canEdit) setModal({ event: e }); };
+  const pad = compact ? 6 : 10;
+
+  const DayView = () => {
+    const list = eventsOn(events, anchor);
+    return (
+      <div>
+        {list.length === 0 && <div style={{ padding: 22, color: "#9494AA", textAlign: "center" }}>Nothing scheduled for this day.{canEdit && !compact ? " Click Add event to plan something." : ""}</div>}
+        {list.map((e) => {
+          const k = KINDS[e.kind] || KINDS.other;
+          const multi = e.end_date > e.start_date;
+          return (
+            <div key={e.id} onClick={() => open(e)} style={{ display: "flex", gap: 14, padding: "12px 16px", borderBottom: "1px solid var(--line)", cursor: "pointer", borderLeft: `4px solid ${k.color}` }}>
+              <div style={{ width: 120, flex: "none", fontWeight: 600, color: k.color, fontSize: 13 }}>{multi ? "All day" : eventTime(e)}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 14 }}>{e.title}</div>
+                <div style={{ fontSize: 12.5, color: "var(--muted)" }}>{k.label}{e.place ? ", " + e.place : ""}{multi ? `, ${fmtDate(e.start_date)} to ${fmtDate(e.end_date)}` : ""}</div>
+                {e.notes && <div style={{ fontSize: 12.5, marginTop: 3 }}>{e.notes}</div>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const WeekView = () => {
+    const s = weekStartOf(anchor);
+    return (
+      <div style={{ overflowX: "auto" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(118px, 1fr))", minWidth: 826 }}>
+          {Array.from({ length: 7 }, (_, i) => {
+            const d = addDays(s, i); const list = eventsOn(events, d);
+            return (
+              <div key={d} style={{ borderLeft: i ? "1px solid var(--line)" : 0, minHeight: compact ? 96 : 220, padding: pad, background: d === today ? "#F5F8FD" : i >= 5 ? "#FAFAFC" : "#fff" }}>
+                <button type="button" onClick={() => { setAnchor(d); setView("day"); }} style={{ border: 0, background: "none", padding: 0, marginBottom: 6, fontFamily: "inherit", cursor: "pointer", color: d === today ? "var(--red)" : "var(--ink)", fontWeight: 600, fontSize: 12.5 }}>
+                  {WEEKDAYS[i]} {Number(d.slice(8))}
+                </button>
+                {list.map((e) => <EventChip key={e.id} e={e} compact={compact} onClick={() => open(e)} />)}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const MonthView = () => {
+    const s = weekStartOf(monthStartOf(anchor));
+    const rows = Math.ceil((dowOf(monthStartOf(anchor)) + daysInMonth(anchor)) / 7);
+    const max = compact ? 2 : 3;
+    return (
+      <div style={{ overflowX: "auto" }}>
+        <div style={{ minWidth: 700 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", borderBottom: "1px solid var(--line)" }}>
+            {WEEKDAYS.map((w) => <div key={w} style={{ padding: "6px 8px", fontSize: 11.5, color: "var(--muted)" }}>{w}</div>)}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)" }}>
+            {Array.from({ length: rows * 7 }, (_, i) => {
+              const d = addDays(s, i); const inMonth = d.slice(0, 7) === anchor.slice(0, 7); const list = eventsOn(events, d);
+              return (
+                <div key={d} style={{ minHeight: compact ? 74 : 104, padding: 5, borderRight: i % 7 < 6 ? "1px solid var(--line)" : 0, borderBottom: "1px solid var(--line)", background: !inMonth ? "#FAFAFC" : d === today ? "#F5F8FD" : "#fff", opacity: inMonth ? 1 : 0.55 }}>
+                  <button type="button" onClick={() => { setAnchor(d); setView("day"); }} style={{ border: 0, background: d === today ? "var(--red)" : "none", color: d === today ? "#fff" : "var(--ink)", borderRadius: 10, minWidth: 20, height: 20, padding: "0 5px", marginBottom: 3, fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, cursor: "pointer" }}>{Number(d.slice(8))}</button>
+                  {list.slice(0, max).map((e) => <EventChip key={e.id} e={e} compact onClick={() => open(e)} />)}
+                  {list.length > max && <button type="button" onClick={() => { setAnchor(d); setView("day"); }} style={{ border: 0, background: "none", padding: "0 2px", fontFamily: "inherit", fontSize: 11, color: "var(--blue)", cursor: "pointer" }}>+{list.length - max} more</button>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const YearView = () => {
+    const y = anchor.slice(0, 4);
+    return (
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(210px, 1fr))", gap: 14, padding: 14 }}>
+        {Array.from({ length: 12 }, (_, mi) => {
+          const ms = `${y}-${String(mi + 1).padStart(2, "0")}-01`;
+          const lead = dowOf(ms), n = daysInMonth(ms);
+          const count = events.filter((e) => e.start_date <= `${ms.slice(0, 8)}${n}` && e.end_date >= ms).length;
+          return (
+            <div key={ms} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 10, background: "#fff" }}>
+              <button type="button" onClick={() => { setAnchor(ms); setView("month"); }} style={{ border: 0, background: "none", padding: 0, marginBottom: 6, fontFamily: "inherit", fontWeight: 600, fontSize: 13, color: "var(--navy)", cursor: "pointer", display: "flex", justifyContent: "space-between", width: "100%" }}>
+                <span>{new Date(ms + "T00:00:00").toLocaleDateString("en-US", { month: "long" })}</span>
+                {count > 0 && <span style={{ fontWeight: 400, color: "var(--muted)", fontSize: 12 }}>{count} event{count > 1 ? "s" : ""}</span>}
+              </button>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 1, fontSize: 10.5, textAlign: "center" }}>
+                {["M", "T", "W", "T", "F", "S", "S"].map((w, i) => <div key={i} style={{ color: "var(--muted)" }}>{w}</div>)}
+                {Array.from({ length: lead }, (_, i) => <div key={"e" + i} />)}
+                {Array.from({ length: n }, (_, di) => {
+                  const d = `${y}-${String(mi + 1).padStart(2, "0")}-${String(di + 1).padStart(2, "0")}`;
+                  const list = eventsOn(events, d); const first = list[0]; const k = first ? (KINDS[first.kind] || KINDS.other) : null;
+                  return (
+                    <button type="button" key={d} title={list.map((e) => e.title).join(", ")} onClick={() => { setAnchor(d); setView("day"); }}
+                      style={{ border: d === today ? "1.5px solid var(--red)" : 0, background: k ? k.bg : "transparent", color: k ? k.color : "var(--ink)", fontWeight: k ? 700 : 400, borderRadius: 5, height: 22, padding: 0, fontFamily: "inherit", fontSize: 11, cursor: "pointer" }}>{di + 1}</button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
+        <div style={{ display: "flex", gap: 0 }}>
+          {[["day", "Day"], ["week", "Week"], ["month", "Month"], ["year", "Year"]].map(([id, label], i, a) => (
+            <button key={id} className="bam-btn" onClick={() => setView(id)} style={{ borderRadius: i === 0 ? "8px 0 0 8px" : i === a.length - 1 ? "0 8px 8px 0" : 0, marginLeft: i ? -1 : 0, padding: compact ? "5px 12px" : undefined, background: view === id ? "var(--navy)" : "#fff", color: view === id ? "#fff" : "var(--navy)", border: "1px solid var(--line)" }}>{label}</button>
+          ))}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} title="Previous" onClick={() => step(-1)}><ChevronLeft size={15} /></button>
+          <button className="bam-btn bam-btn-ghost" style={{ padding: "5px 10px", fontSize: 12 }} onClick={() => setAnchor(todayStr())}>Today</button>
+          <button className="bam-btn bam-btn-ghost" style={{ padding: 6 }} title="Next" onClick={() => step(1)}><ChevronRight size={15} /></button>
+        </div>
+        <div style={{ fontWeight: 600, fontSize: 15, minWidth: 150 }}>{titleFor(view, anchor)}</div>
+        <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
+          {compact && <button className="bam-btn bam-btn-ghost" style={{ padding: "5px 12px", fontSize: 12 }} onClick={onOpenFull}>Open Schedule</button>}
+          {!compact && canEdit && <button className="bam-btn bam-btn-primary" onClick={() => setModal({ date: anchor })}><Plus size={15} /> Add event</button>}
+        </div>
+      </div>
+      {err && (
+        <div className="bam-card" style={{ padding: 16, borderLeft: "3px solid var(--red)", marginBottom: 12 }}>
+          The schedule could not be loaded. {/schedule_events|relation|schema cache/i.test(err) ? <span>Run <b>migration_schedule.sql</b> in Supabase (SQL Editor), then refresh this page.</span> : err}
+        </div>
+      )}
+      <div className="bam-card" style={{ overflow: "hidden" }}>
+        {view === "day" && DayView()}
+        {view === "week" && WeekView()}
+        {view === "month" && MonthView()}
+        {view === "year" && YearView()}
+      </div>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", marginTop: 10, fontSize: 12, color: "var(--muted)" }}>
+        {Object.entries(KINDS).map(([id, k]) => <span key={id} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: k.color }} />{k.label}</span>)}
+      </div>
+      {modal && <EventModal event={modal.event} defaultDate={modal.date} locations={locations} user={user} onClose={() => setModal(null)} onSaved={async () => { setModal(null); await load(); }} />}
+    </div>
+  );
+}
+
+function SchedulePage({ locations, user }) {
+  return (
+    <div>
+      <div style={{ marginBottom: 14 }}>
+        <h2 className="bam-display" style={{ fontSize: 21, margin: 0 }}>Schedule</h2>
+        <p style={{ color: "var(--muted)", margin: "4px 0 0" }}>Trainings, camps, match days and other club activities.</p>
+      </div>
+      <ScheduleView canEdit locations={locations} user={user} startView="month" />
+    </div>
+  );
+}
+
+function EventModal({ event, defaultDate, locations, user, onClose, onSaved }) {
+  const editing = !!(event && event.id);
+  const [title, setTitle] = useState(editing ? event.title : "");
+  const [kind, setKind] = useState(editing ? event.kind : "training");
+  const [place, setPlace] = useState(editing ? (event.place || "") : "");
+  const [startDate, setStartDate] = useState(editing ? event.start_date : (defaultDate || todayStr()));
+  const [multi, setMulti] = useState(editing ? event.end_date > event.start_date : false);
+  const [endDate, setEndDate] = useState(editing ? event.end_date : (defaultDate || todayStr()));
+  const [allDay, setAllDay] = useState(editing ? !event.start_time : false);
+  const [slots, setSlots] = useState(editing ? [{ start: (event.start_time || "").slice(0, 5), end: (event.end_time || "").slice(0, 5) }] : [{ start: "16:00", end: "17:30" }]);
+  const [notes, setNotes] = useState(editing ? (event.notes || "") : "");
+  const [repeat, setRepeat] = useState(false);
+  const [repDays, setRepDays] = useState([]);
+  const [until, setUntil] = useState(addDays(defaultDate || todayStr(), 56));
+  const [scope, setScope] = useState("one");
+  const [confirmDel, setConfirmDel] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const inSeries = editing && !!event.series_id;
+  const eff = multi ? endDate : startDate;
+
+  useEffect(() => { if (!editing && repeat && repDays.length === 0) setRepDays([dowOf(startDate)]); }, [repeat]);
+  useEffect(() => { if (!multi) setEndDate(startDate); else if (endDate < startDate) setEndDate(startDate); }, [startDate, multi]);
+
+  const occurrences = () => {
+    if (!repeat) return [startDate];
+    const out = []; let d = startDate;
+    while (d <= until && out.length < 400) { if (repDays.includes(dowOf(d))) out.push(d); d = addDays(d, 1); }
+    return out;
+  };
+  const count = editing ? 1 : occurrences().length * (allDay ? 1 : slots.length);
+  const places = [...new Set([...(locations || []).map((l) => l.name)])];
+
+  const validate = () => {
+    if (!title.trim()) return "Enter the event name.";
+    if (eff < startDate) return "The end date cannot be before the start date.";
+    if (!allDay) for (const s of slots) {
+      if (!s.start) return "Enter a start time for each session, or tick All day.";
+      if (s.end && s.end < s.start) return "An end time cannot be before its start time.";
+    }
+    if (!editing && repeat) {
+      if (repDays.length === 0) return "Choose at least one day of the week to repeat on.";
+      if (until < startDate) return "Repeat until must be on or after the start date.";
+      if (occurrences().length === 0) return "No dates match those days. Check the days and the until date.";
+      if (occurrences().length >= 400) return "That is too many events at once. Choose an earlier until date.";
+    }
+    return null;
+  };
+  const save = async () => {
+    const bad = validate(); if (bad) { alert(bad); return; }
+    setBusy(true);
+    const base = { title: title.trim(), kind, place: place.trim() || null, notes: notes.trim() || null };
+    let error = null;
+    if (editing) {
+      const t = allDay ? { start_time: null, end_time: null } : { start_time: slots[0].start, end_time: slots[0].end || null };
+      const stamp = { updated_by: user.id, updated_at: new Date().toISOString() };
+      if (inSeries && scope === "series") ({ error } = await supabase.from("schedule_events").update({ ...base, ...t, ...stamp }).eq("series_id", event.series_id));
+      else ({ error } = await supabase.from("schedule_events").update({ ...base, ...t, start_date: startDate, end_date: eff, ...stamp }).eq("id", event.id));
+    } else {
+      const rows = [];
+      const slotList = allDay ? [{ start: null, end: null }] : slots;
+      slotList.forEach((s) => {
+        const sid = repeat ? uid() : null;
+        occurrences().forEach((d) => rows.push({ ...base, series_id: sid, start_date: d, end_date: repeat ? d : eff, start_time: s.start, end_time: s.end || null, created_by: user.id }));
+      });
+      for (let i = 0; i < rows.length && !error; i += 200) ({ error } = await supabase.from("schedule_events").insert(rows.slice(i, i + 200)));
+    }
+    setBusy(false);
+    if (error) { alert("Could not save: " + error.message + (/schedule_events|relation/i.test(error.message) ? "\n\nRun migration_schedule.sql in Supabase first." : "")); return; }
+    await onSaved();
+  };
+  const del = async (all) => {
+    setBusy(true);
+    const q = supabase.from("schedule_events").delete();
+    const { error } = all ? await q.eq("series_id", event.series_id) : await q.eq("id", event.id);
+    setBusy(false);
+    if (error) { alert("Could not delete: " + error.message); return; }
+    await onSaved();
+  };
+  const toggleDay = (i) => setRepDays((r) => r.includes(i) ? r.filter((x) => x !== i) : [...r, i]);
+
+  return (
+    <Modal title={editing ? "Edit event" : "Add event"} onClose={onClose} wide>
+      <label className="bam-label">Event name</label>
+      <input className="bam-input" style={{ marginBottom: 12 }} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Training at Arca, Cebu Camp, Unity League match" />
+      <div style={{ display: "flex", gap: 10, marginBottom: 12, flexWrap: "wrap" }}>
+        <div style={{ flex: "1 1 180px" }}>
+          <label className="bam-label">Type</label>
+          <select className="bam-input" value={kind} onChange={(e) => { setKind(e.target.value); if (e.target.value === "camp") setMulti(true); }}>
+            {Object.entries(KINDS).map(([id, k]) => <option key={id} value={id}>{k.label}</option>)}
+          </select>
+        </div>
+        <div style={{ flex: "2 1 220px" }}>
+          <label className="bam-label">Place (optional)</label>
+          <input className="bam-input" list="bam-places" value={place} onChange={(e) => setPlace(e.target.value)} placeholder="e.g. Arca, Cebu" />
+          <datalist id="bam-places">{places.map((p) => <option key={p} value={p} />)}</datalist>
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 10, marginBottom: 6, flexWrap: "wrap", alignItems: "flex-end" }}>
+        <div style={{ flex: "1 1 180px" }}><label className="bam-label">{multi ? "Starts" : "Date"}</label><DatePick value={startDate} onChange={setStartDate} /></div>
+        {multi && <div style={{ flex: "1 1 180px" }}><label className="bam-label">Ends</label><DatePick value={endDate} onChange={(d) => setEndDate(d < startDate ? startDate : d)} /></div>}
+      </div>
+      {!(inSeries && scope === "series") && !repeat && (
+        <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, marginBottom: 12 }}><input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} /> Several days (for example a camp)</label>
+      )}
+      <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, marginBottom: 8 }}><input type="checkbox" checked={allDay} onChange={(e) => setAllDay(e.target.checked)} /> All day</label>
+      {!allDay && (
+        <div style={{ marginBottom: 12 }}>
+          {slots.map((s, i) => (
+            <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6, flexWrap: "wrap" }}>
+              <span style={{ fontSize: 12.5, color: "var(--muted)", width: 74 }}>{slots.length > 1 ? `Session ${i + 1}` : "Time"}</span>
+              <input type="time" className="bam-input" style={{ width: 130 }} value={s.start} onChange={(e) => setSlots((l) => l.map((x, j) => j === i ? { ...x, start: e.target.value } : x))} />
+              <span style={{ fontSize: 12.5 }}>to</span>
+              <input type="time" className="bam-input" style={{ width: 130 }} value={s.end} onChange={(e) => setSlots((l) => l.map((x, j) => j === i ? { ...x, end: e.target.value } : x))} />
+              {slots.length > 1 && <button type="button" title="Remove session" className="bam-btn bam-btn-danger" style={{ padding: 4 }} onClick={() => setSlots((l) => l.filter((_, j) => j !== i))}><X size={12} /></button>}
+            </div>
+          ))}
+          {!editing && slots.length < 4 && <button type="button" className="bam-btn bam-btn-ghost" style={{ padding: "3px 10px", fontSize: 12 }} onClick={() => setSlots((l) => [...l, { start: "", end: "" }])}><Plus size={12} /> Add another session</button>}
+        </div>
+      )}
+      {!editing && !multi && (
+        <div style={{ border: "1px solid var(--line)", borderRadius: 8, padding: 12, marginBottom: 12, background: "#F9F9FC" }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13.5, fontWeight: 500 }}><input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} /> Repeat every week</label>
+          {repeat && (
+            <div style={{ marginTop: 10 }}>
+              <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 10 }}>
+                {WEEKDAYS.map((w, i) => (
+                  <button type="button" key={w} onClick={() => toggleDay(i)} className="bam-btn" style={{ padding: "4px 10px", fontSize: 12.5, background: repDays.includes(i) ? "var(--blue)" : "#fff", color: repDays.includes(i) ? "#fff" : "var(--blue)", border: "1px solid var(--blue)" }}>{w}</button>
+                ))}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 13 }}>Repeat until</span>
+                <div style={{ width: 180 }}><DatePick value={until} onChange={setUntil} /></div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+      <label className="bam-label">Notes (optional)</label>
+      <textarea className="bam-input" rows={2} style={{ marginBottom: 12, resize: "vertical" }} value={notes} onChange={(e) => setNotes(e.target.value)} />
+      {inSeries && (
+        <div style={{ background: "#FFF6DC", borderRadius: 8, padding: "10px 12px", marginBottom: 12, fontSize: 13 }}>
+          <b>This event repeats.</b> Apply your changes to:
+          <label style={{ display: "flex", gap: 7, marginTop: 6 }}><input type="radio" checked={scope === "one"} onChange={() => setScope("one")} /> Only this event</label>
+          <label style={{ display: "flex", gap: 7, marginTop: 4 }}><input type="radio" checked={scope === "series"} onChange={() => setScope("series")} /> All events in the series (name, type, place, time and notes, not dates)</label>
+        </div>
+      )}
+      {!editing && count > 1 && <div style={{ fontSize: 13, color: "var(--blue)", background: "#E9EFF9", padding: "9px 12px", borderRadius: 8, marginBottom: 12 }}>This will add {count} events.</div>}
+      <button className="bam-btn bam-btn-primary" style={{ width: "100%", justifyContent: "center" }} disabled={busy} onClick={save}>{editing ? "Save changes" : count > 1 ? `Add ${count} events` : "Add event"}</button>
+      {editing && !confirmDel && <button className="bam-btn bam-btn-danger" style={{ width: "100%", justifyContent: "center", marginTop: 8 }} onClick={() => setConfirmDel(true)}><Trash2 size={13} /> Delete</button>}
+      {editing && confirmDel && (
+        <div style={{ marginTop: 10, padding: 12, border: "1px solid var(--red)", borderRadius: 8 }}>
+          <div style={{ fontSize: 13.5, marginBottom: 8 }}>Delete this event?</div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button className="bam-btn bam-btn-danger" disabled={busy} onClick={() => del(false)}>Delete this event</button>
+            {inSeries && <button className="bam-btn bam-btn-danger" disabled={busy} onClick={() => del(true)}>Delete all events in the series</button>}
+            <button className="bam-btn bam-btn-ghost" onClick={() => setConfirmDel(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 
 function MerchSelect({ options, value, onChange, placeholder, stockOf, showPrice, style }) {
   const [open, setOpen] = useState(false);
@@ -1273,6 +1652,7 @@ function ClubApp({ user }) {
     { id: "players", label: "Players", icon: Users },
     { id: "parents", label: "Parents", icon: UserCircle2 },
     { id: "attendance", label: "Attendance", icon: CalendarDays },
+    { id: "schedule", label: "Schedule", icon: CalendarClock },
     { id: "packages", label: "Packages", icon: PackageSearch },
     { id: "locations", label: "Locations", icon: MapPin },
     { id: "merch", label: "Merchandise", icon: ShoppingBag },
@@ -1333,6 +1713,7 @@ function ClubApp({ user }) {
             onEnroll={(id) => setEnrollModal(id)} onPayTerm={payNextTerm} onExtend={(enr) => setExtendModal(enr)} onRefund={(enr) => setRefundModal(enr)} profileName={profileName} />
         )}
         {tab === "parents" && <ParentsTab parents={parents} players={allPlayers.filter((p) => !p.archived_at)} onAdd={() => setParentModal({})} onEdit={(p) => setParentModal(p)} onDelete={deleteParent} />}
+        {tab === "schedule" && <SchedulePage locations={locations} user={user} />}
         {tab === "attendance" && <AttendanceTab players={players} allPlayers={allPlayers} enrollments={enrollments} packages={packages} locations={locations} user={user} onDataChanged={fetchCore} />}
         {tab === "packages" && <PackagesTab packages={packages} enrollments={enrollments} onAdd={() => setPackageModal({ sortOrder: Math.max(0, ...packages.map((p) => p.sort_order || 0)) + 1 })} onEdit={(p) => setPackageModal(p)} onDelete={deletePackage} />}
         {tab === "locations" && <LocationsTab locations={locations} onAdd={() => setLocationModal({ sortOrder: Math.max(0, ...locations.map((l) => l.sort_order || 0)) + 1 })} onEdit={(l) => setLocationModal(l)} onDelete={deleteLocation} />}
@@ -1555,6 +1936,12 @@ function Dashboard({ players, allPlayers, parents, enrollments, merch, packages,
           <div className="v">{activeCount}</div>
           <div className="s">of <b>{players.length}</b> players on file</div>
         </div>
+      </div>
+
+      <div className="bam-sec">
+        <h3 className="bam-h">Schedule</h3>
+        <div className="bam-sub">What is planned for the day, week, month or year.</div>
+        <ScheduleView compact canEdit={false} onOpenFull={() => onGoto("schedule")} />
       </div>
 
       <div className="bam-sec">
@@ -1944,8 +2331,9 @@ const ACT_GROUPS = [
   { id: "supply", label: "Orders and printer", tables: ["supply_orders", "supply_jobs", "supply_events", "supply_issues"] },
   { id: "refunds", label: "Refunds and returns", tables: ["refunds", "sale_returns"] },
   { id: "users", label: "Users", tables: ["profiles"] },
+  { id: "schedule", label: "Schedule", tables: ["schedule_events"] },
 ];
-const ACT_TABLE_LABEL = { sales: "Sale", enrollments: "Enrollment", payment_log: "Package payment", enrollment_extensions: "Extension", match_payments: "Match day payment", attendance: "Attendance", stock_log: "Stock", players: "Player", parents: "Parent", packages: "Package", locations: "Location", merchandise: "Merchandise", supply_orders: "Order", supply_jobs: "Printer trip", supply_events: "Supply movement", supply_issues: "Issue", refunds: "Refund", sale_returns: "Return", profiles: "User" };
+const ACT_TABLE_LABEL = { sales: "Sale", enrollments: "Enrollment", payment_log: "Package payment", enrollment_extensions: "Extension", match_payments: "Match day payment", attendance: "Attendance", stock_log: "Stock", players: "Player", parents: "Parent", packages: "Package", locations: "Location", merchandise: "Merchandise", supply_orders: "Order", supply_jobs: "Printer trip", supply_events: "Supply movement", supply_issues: "Issue", refunds: "Refund", sale_returns: "Return", profiles: "User", schedule_events: "Schedule" };
 const ACT_ACTION = { insert: { label: "Added", bg: "#E9EFF9", fg: "#154284" }, update: { label: "Edited", bg: "#FFF6DC", fg: "#8A6D1F" }, delete: { label: "Deleted", bg: "#FBEAE9", fg: "#CF122D" } };
 const ACT_FIELD = { name: "Name", nickname: "Nickname", birth_date: "Birth date", parent_id: "Parent", phone: "Phone", email: "Email", photo_url: "Photo", start_date: "Start date", expiry_date: "Expiry date", credits: "Credits", amount: "Amount", discount: "Discount", price: "Price", stock: "Stock", item: "Item", size: "Size", sort_order: "Order", sessions_per_day: "Sessions per day", package_name: "Package", note: "Note", date: "Date", total: "Total", subtotal: "Subtotal", lines: "Items", terms: "Payments", plan: "Plan", active: "Active", session_type: "Session type", no_credit: "No credit deduction", shared_credit: "Shares the day's credit", session_no: "Session" };
 const ACT_HIDDEN = ["id", "created_at", "created_by", "updated_at", "updated_by", "archived_by"];
@@ -2057,6 +2445,9 @@ function ActivityTab({ profiles, players, parents, locations, packages, merch = 
       const nm = `${d.item || "item"}${d.size ? " " + displaySize(d.size) : ""}`;
       text = A === "insert" ? `Added merchandise ${nm}` : A === "delete" ? `Deleted merchandise ${nm}` : `Edited merchandise ${nm}`;
       detail = ch;
+    } else if (t === "schedule_events") {
+      text = `${A === "insert" ? "Added" : A === "delete" ? "Deleted" : "Edited"} the event ${d.title || ""}`;
+      detail = `${(KINDS[d.kind] || KINDS.other).label}${d.start_date ? ", " + fmtDate(d.start_date) : ""}${d.end_date && d.end_date !== d.start_date ? " to " + fmtDate(d.end_date) : ""}`;
     } else if (t === "profiles") {
       text = A === "insert" ? `Invited ${d.username || "a new user"}` : `Edited the user ${d.username || ""}`;
       detail = d.email || "";
