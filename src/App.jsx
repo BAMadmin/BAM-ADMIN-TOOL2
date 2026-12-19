@@ -453,7 +453,7 @@ function EventChip({ e, onClick, showTime = true, compact }) {
   const k = KINDS[e.kind] || KINDS.other;
   return (
     <button type="button" onClick={onClick} title={`${e.title}, ${eventTime(e)}${e.place ? ", " + e.place : ""}`}
-      style={{ display: "block", width: "100%", textAlign: "left", border: 0, borderLeft: `3px solid ${k.color}`, background: k.bg, color: "var(--ink)", borderRadius: 6, padding: compact ? "2px 6px" : "4px 7px", marginBottom: 3, fontFamily: "inherit", fontSize: compact ? 11 : 12, lineHeight: 1.3, cursor: "pointer", overflow: "hidden" }}>
+      style={{ display: "block", width: "100%", textAlign: "left", border: 0, borderLeft: `3px solid ${k.color}`, background: k.bg, color: "var(--ink)", borderRadius: 6, padding: compact ? "1px 5px" : "2px 6px", marginBottom: 2, fontFamily: "inherit", fontSize: compact ? 9 : 9.5, lineHeight: 1.25, cursor: "pointer", overflow: "hidden" }}>
       {showTime && e.start_time && <span style={{ color: k.color, fontWeight: 600 }}>{fmtTime(e.start_time)} </span>}
       <span style={{ fontWeight: 500 }}>{e.title}</span>
       {e.place && !compact && <span style={{ color: "var(--muted)" }}> · {e.place}</span>}

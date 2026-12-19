@@ -3,6 +3,14 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "6.0.1",
+    date: "19 Dec 2026",
+    title: "Schedule text size",
+    changes: [
+      "Event details inside the Schedule calendar use a smaller font, so more fits in each day box.",
+    ],
+  },
+  {
     version: "6.0.0",
     date: "19 Dec 2026",
     title: "Schedule",
