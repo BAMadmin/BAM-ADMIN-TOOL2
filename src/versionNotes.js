@@ -3,6 +3,16 @@
 // shown in the app come from the first entry. Version scheme: +0.1 for small changes, +1.0 for big ones.
 export const VERSION_NOTES = [
   {
+    version: "6.0.2",
+    date: "19 Dec 2026",
+    title: "Birth date format",
+    changes: [
+      "Player birth dates now show as 14-Dec-2017 (day, month, year) in Players, Archived players and Parents.",
+      "All dates in CSV exports (birthdays, expiry, sales, attendance, activity log and so on) now use the 14-Dec-2017 format.",
+      "In the player form, the birth date is picked with Day, Month and Year lists.",
+    ],
+  },
+  {
     version: "6.0.1",
     date: "19 Dec 2026",
     title: "Schedule text size",

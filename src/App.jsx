@@ -26,6 +26,9 @@ function nextDueInfo(enr) {
 const daysBetween = (a, b) => Math.round((new Date(b + "T00:00:00") - new Date(a + "T00:00:00")) / 86400000);
 const fmtMoney = (n) => "₱" + Number(n || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const fmtDOB = (s) => { if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return s || ""; const [y, m, d] = s.split("-"); return `${d}-${MON3[Number(m) - 1]}-${y}`; };
+const fmtDateTimeCSV = (iso) => { const d = new Date(iso); return `${String(d.getDate()).padStart(2, "0")}-${MON3[d.getMonth()]}-${d.getFullYear()} ${d.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" })}`; };
 const fmtDateTime = (iso) => new Date(iso).toLocaleString("en-PH", { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const monthLabel = (key) => { const [y, m] = key.split("-"); return new Date(Number(y), Number(m) - 1, 1).toLocaleDateString("en-PH", { month: "long", year: "numeric" }); };
 const age = (birthDate) => {
@@ -208,6 +211,35 @@ function PlayerSelect({ players, value, onChange, placeholder = "Select player�
 }
 
 /* A clean, modern date picker (Monday first). Value is YYYY-MM-DD. */
+function DOBPick({ value, onChange, style }) {
+  const parse = (v) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-") : ["", "", ""]);
+  const [parts, setParts] = useState(() => { const [y, m, d] = parse(value); return { y, m, d }; });
+  const thisYear = new Date().getFullYear();
+  const upd = (patch) => {
+    const n = { ...parts, ...patch };
+    if (n.y && n.m && n.d) { const max = new Date(Number(n.y), Number(n.m), 0).getDate(); n.d = String(Math.min(Number(n.d), max)).padStart(2, "0"); }
+    setParts(n);
+    onChange(n.y && n.m && n.d ? `${n.y}-${n.m}-${n.d}` : "");
+  };
+  const cls = "bam-input";
+  return (
+    <div style={{ display: "flex", gap: 8, ...style }}>
+      <select className={cls} style={{ flex: 1, minWidth: 0 }} value={parts.d} onChange={(e) => upd({ d: e.target.value })}>
+        <option value="">Day</option>
+        {Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((x) => <option key={x} value={x}>{x}</option>)}
+      </select>
+      <select className={cls} style={{ flex: 1.3, minWidth: 0 }} value={parts.m} onChange={(e) => upd({ m: e.target.value })}>
+        <option value="">Month</option>
+        {MON3.map((x, i) => <option key={x} value={String(i + 1).padStart(2, "0")}>{x}</option>)}
+      </select>
+      <select className={cls} style={{ flex: 1.3, minWidth: 0 }} value={parts.y} onChange={(e) => upd({ y: e.target.value })}>
+        <option value="">Year</option>
+        {Array.from({ length: 70 }, (_, i) => String(thisYear - i)).map((x) => <option key={x} value={x}>{x}</option>)}
+      </select>
+    </div>
+  );
+}
+
 function DatePick({ value, onChange, style }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -409,7 +441,7 @@ function ParentDetailModal({ parent, kids, onClose, onEdit }) {
           <Avatar player={k} size={28} />
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 600 }}>{k.name}</div>
-            <div style={{ fontSize: 12, color: "var(--muted)" }}>Born {fmtDate(k.birth_date)}, age {age(k.birth_date)}</div>
+            <div style={{ fontSize: 12, color: "var(--muted)" }}>Born {fmtDOB(k.birth_date)}, age {age(k.birth_date)}</div>
           </div>
         </div>
       ))}
@@ -858,7 +890,7 @@ function MerchSelect({ options, value, onChange, placeholder, stockOf, showPrice
 }
 function downloadCSV(filename, rows) {
   const csv = rows.map((r) => r.map((cell) => {
-    const s = String(cell ?? "");
+    const s = String(cell ?? "").replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, y, m, d) => `${d}-${MON3[Number(m) - 1]}-${y}`);
     return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }).join(",")).join("\r\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
@@ -2116,7 +2148,7 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
         const enr = activeEnrollmentFor(enrollments, p.id, today);
         const parent = parentById(p.parent_id);
         const pct = pctFor(p.id);
-        rows.push([p.name, p.nickname || "", p.birth_date, age(p.birth_date), enr ? (enr.package_name + (enr.plan ? `, ${planLabel(enr.plan)}` : "")) : "", enr ? (enr.credits !== null ? `${enr.credits_remaining}/${enr.credits}` : "Unlimited") : "", enr ? enr.expiry_date : "", parent ? parent.name : "", parent ? (parent.phone || "") : "", pct === null ? "" : pct + "%"]);
+        rows.push([p.name, p.nickname || "", fmtDOB(p.birth_date), age(p.birth_date), enr ? (enr.package_name + (enr.plan ? `, ${planLabel(enr.plan)}` : "")) : "", enr ? (enr.credits !== null ? `${enr.credits_remaining}/${enr.credits}` : "Unlimited") : "", enr ? enr.expiry_date : "", parent ? parent.name : "", parent ? (parent.phone || "") : "", pct === null ? "" : pct + "%"]);
       });
       downloadCSV("players.csv", rows);
     } finally {
@@ -2160,7 +2192,7 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
                   <tr key={p.id}>
                     <td style={{ fontWeight: 600 }}><div style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar player={p} size={28} />{p.name}</div></td>
                     <td style={{ color: "var(--muted)" }}>{p.nickname || ""}</td>
-                    <td>{fmtDate(p.birth_date)}</td>
+                    <td>{fmtDOB(p.birth_date)}</td>
                     <td>{fmtDateTime(p.archived_at)}</td>
                     <td>{p.archived_by ? profileName(p.archived_by) : ""}</td>
                     <td><button className="bam-btn bam-btn-ghost" onClick={() => onRestore(p)}><ArchiveRestore size={14} /> Restore</button></td>
@@ -2197,7 +2229,7 @@ function PlayersTab({ players, archivedPlayers, enrollments, packages, parentByI
                   <tr style={{ cursor: "pointer" }} onClick={() => setExpanded(isOpen ? null : p.id)}>
                     <td style={{ fontWeight: 600 }}><div style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar player={p} size={28} />{p.name}</div></td>
                     <td style={{ color: "var(--muted)" }}>{p.nickname || ""}</td>
-                    <td>{fmtDate(p.birth_date)}</td>
+                    <td>{fmtDOB(p.birth_date)}</td>
                     <td>{age(p.birth_date)}</td>
                     <td>{enr ? <>{enr.package_name}{enr.plan && <span style={{ color: "var(--muted)" }}>, {planLabel(enr.plan)}</span>}</> : <span className="bam-badge" style={{ background: "#FDEEF0", color: "var(--red)" }}>No package</span>}</td>
                     <td>{enr ? <span className="bam-badge" style={{ background: "#E9EFF9", color: "var(--blue)" }}>{enr.credits !== null ? `${enr.credits_remaining}/${enr.credits} credits` : "Unlimited"} · exp {fmtDate(enr.expiry_date)}</span> : "-"}</td>
@@ -2489,7 +2521,7 @@ function ActivityTab({ profiles, players, parents, locations, packages, merch = 
 
   const exportCSV = () => {
     const csv = [["Date/Time", "Who", "Action", "Type", "What happened", "Details"]];
-    shown.forEach((x) => csv.push([fmtDateTime(x.r.created_at), who_(x.r), ACT_ACTION[x.r.action]?.label || x.r.action, ACT_TABLE_LABEL[x.r.table_name] || x.r.table_name, x.text, x.detail]));
+    shown.forEach((x) => csv.push([fmtDateTimeCSV(x.r.created_at), who_(x.r), ACT_ACTION[x.r.action]?.label || x.r.action, ACT_TABLE_LABEL[x.r.table_name] || x.r.table_name, x.text, x.detail]));
     downloadCSV(`activity_log_${from}_to_${to}.csv`, csv);
   };
 
@@ -2929,7 +2961,7 @@ function AttendanceTab({ players, allPlayers, enrollments, packages, locations, 
         .forEach((g) => {
           const player = (allPlayers || players).find((p) => p.id === g.player_id);
           if (!player) return;
-          csvRows.push([g.date, player.name, player.nickname || "", player.birth_date, ...cols.map((c) => (g.flags.has(c.key) ? "Yes" : ""))]);
+          csvRows.push([g.date, player.name, player.nickname || "", fmtDOB(player.birth_date), ...cols.map((c) => (g.flags.has(c.key) ? "Yes" : ""))]);
         });
       downloadCSV(`attendance_${exportFrom}_to_${exportTo}.csv`, csvRows);
     } finally {
@@ -3241,7 +3273,7 @@ function DayModal({ date, players, enrollments, packages, locations, user, onClo
                       </div>
                     </div>
                     <div style={{ width: 90, flexShrink: 0, fontSize: 12, color: "var(--muted)" }}>{p.nickname || ""}</div>
-                    <div style={{ width: 100, flexShrink: 0, fontSize: 12, color: "var(--muted)" }}>{fmtDate(p.birth_date)}</div>
+                    <div style={{ width: 100, flexShrink: 0, fontSize: 12, color: "var(--muted)" }}>{fmtDOB(p.birth_date)}</div>
                     {colGroups.map((g) => grp(g, g.cols.map((col) => {
                       const isCampCol = col.key.startsWith("camp:");
                       const isProgramCol = col.key.startsWith("program:");
@@ -4921,7 +4953,7 @@ function RevenueTab({ players }) {
   const rangeTotal = rows.reduce((s, x) => s + x.amount, 0);
   const exportCSV = () => {
     const csvRows = [["Date/Time", "Type", "Player", "Description", "Amount"]];
-    rows.forEach((x) => csvRows.push([fmtDateTime(x.at), x.type, x.player, x.description, x.amount]));
+    rows.forEach((x) => csvRows.push([fmtDateTimeCSV(x.at), x.type, x.player, x.description, x.amount]));
     downloadCSV(`enrollment_${rangeFrom}_to_${rangeTo}.csv`, csvRows);
   };
 
@@ -5022,7 +5054,7 @@ function PlayerModal({ player, parents, onClose, onSave, onNewParent, onUploadPh
         <div style={{ flex: 1 }}><label className="bam-label">Nickname</label><input className="bam-input" style={{ marginBottom: 12 }} placeholder="Optional" value={nickname} onChange={(e) => setNickname(e.target.value)} /></div>
       </div>
       <label className="bam-label">Birth Date</label>
-      <input type="date" className="bam-input" style={{ marginBottom: 12 }} value={birthDate} onChange={(e) => setBirthDate(e.target.value)} />
+      <DOBPick style={{ marginBottom: 12 }} value={birthDate} onChange={setBirthDate} />
       <label className="bam-label">Parent or guardian</label>
       <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
         <select className="bam-input" value={parentId} onChange={(e) => setParentId(e.target.value)}>
